@@ -1,1 +1,0 @@
-{"version":3,"file":"health.routes.js","sources":["../../src/routes/health.routes.ts"],"names":[],"mappings":";;;AAAA,qCAAiC;AAEjC,wEAAoE;AAE7D,MAAM,kBAAkB,GAAG,GAAW,EAAE;IAC7C,MAAM,MAAM,GAAG,IAAA,gBAAM,GAAE,CAAC;IAExB,MAAM,CAAC,GAAG,CAAC,GAAG,EAAE,oCAAgB,CAAC,SAAS,CAAC,CAAC;IAE5C,OAAO,MAAM,CAAC;AAChB,CAAC,CAAC;AANW,QAAA,kBAAkB,GAAlB,kBAAkB,CAM7B"}

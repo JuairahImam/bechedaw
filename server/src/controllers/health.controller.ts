@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 
-import { healthService, type HealthService } from '../services/health.service';
+import { healthService, type HealthService } from '../services/health.service.js';
 
 /** Translates HTTP requests/responses to and from the health service. */
 export class HealthController {

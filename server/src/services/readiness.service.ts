@@ -1,5 +1,5 @@
-import { checkDatabaseReachability, getDatabaseState, type DatabaseState } from '../config/database';
-import { isShuttingDown } from '../config/runtime';
+import { checkDatabaseReachability, getDatabaseState, type DatabaseState } from '../config/database.js';
+import { isShuttingDown } from '../config/runtime.js';
 
 export interface ReadinessStatus {
   status: 'ready' | 'unavailable';

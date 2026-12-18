@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 
-import { readinessService, type ReadinessService } from '../services/readiness.service';
+import { readinessService, type ReadinessService } from '../services/readiness.service.js';
 
 /** Maps readiness state to HTTP 200 (ready) or 503 (not ready). */
 export class ReadinessController {

@@ -1,6 +1,6 @@
 import mongoose, { type Connection, type Mongoose } from 'mongoose';
 
-import { env } from './env';
+import { env } from './env.js';
 
 export type DatabaseState = 'connected' | 'disconnected';
 

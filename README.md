@@ -6,18 +6,18 @@ Bechedaw is a full-stack, production-oriented monorepo. The frontend and
 backend are independent projects that can be developed, tested, built and
 deployed separately.
 
-> **Status:** Phase 01 — MongoDB Atlas data layer. Authentication, marketplace
-> APIs, payments and AI features are intentionally not implemented yet.
+> **Status:** Phase 02 — Better Auth with MongoDB adapter, email/password and
+> JWT verification. Marketplace roles, listings, payments and AI are still
+> intentionally not implemented.
 
 ## Technology stack
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend (`client/`) | Next.js (App Router), TypeScript, Tailwind CSS, ESLint |
-| Backend (`server/`) | Node.js, Express, TypeScript, Mongoose |
+| Frontend (`client/`) | Next.js (App Router), TypeScript, Tailwind CSS, ESLint, Better Auth client |
+| Backend (`server/`) | Node.js (ESM), Express, TypeScript, Mongoose, Better Auth, jose, zod, cors |
 | Database | MongoDB Atlas |
-| Auth | Better Auth with MongoDB adapter + JWT *(planned)* |
-| Validation | Zod *(planned)* |
+| Auth | Better Auth (MongoDB adapter) + JWT plugin, verified with jose/JWKS |
 | Integrations | Stripe or SSLCommerz, Google Gemini, Cloudinary or ImgBB *(planned)* |
 | Infrastructure | GitHub Actions, Vercel (frontend), Render (backend) |
 
@@ -25,86 +25,89 @@ deployed separately.
 
 ```text
 bechedaw/
-├── client/                     # Next.js frontend (deployed on Vercel)
-│   └── src/app/                # App Router pages and layouts
-├── server/                     # Express API (deployed on Render)
+├── client/                     # Next.js frontend (Vercel target)
+│   └── src/
+│       ├── app/                # App Router pages and layouts
+│       └── lib/auth-client.ts  # Better Auth browser client
+├── server/                     # Express API (Render target, ESM)
 │   └── src/
 │       ├── config/
 │       │   ├── env.ts          # Typed, validated environment configuration
 │       │   ├── database.ts     # Single Mongoose connection + redacted logging
 │       │   └── runtime.ts      # Shutdown state flag
 │       ├── controllers/        # HTTP request/response adapters
-│       ├── middlewares/        # Centralized error and 404 handlers
+│       ├── lib/
+│       │   ├── auth.ts         # Lazy Better Auth factory (reuses Mongoose client)
+│       │   └── jwt.ts          # jose JWKS verifier
+│       ├── middlewares/        # authenticate, error, 404
 │       ├── models/             # Mongoose schemas (shared conventions only)
-│       ├── routes/             # Route definitions + central router
+│       ├── routes/             # auth, health + central router
 │       ├── services/           # Business logic
-│       ├── types/              # Shared TypeScript types
+│       ├── types/              # Shared TypeScript types and Express augmentation
 │       ├── app.ts              # Express app factory
 │       └── server.ts           # Async startup / graceful shutdown
 ├── .github/workflows/          # CI/CD (added in a later phase)
-├── .gitignore
 └── README.md
 ```
 
-There is intentionally **no root `package.json`**: workspace tooling is not
-justified yet, and each application manages its own dependencies.
+There is intentionally **no root `package.json`**. The backend is **ESM**
+(`"type": "module"`); all relative TypeScript imports use explicit `.js`
+extensions so the compiled output runs directly under Node.js.
 
 ## Prerequisites
 
-- Node.js **20.19+** (Node 24 recommended — Mongoose 9 requirement)
+- Node.js **20.19+** (Node 24 recommended)
 - npm **10+**
 - Git
-- A MongoDB Atlas account, **or** a local `mongod` for development testing
+- `openssl` (to generate the auth secret)
+- MongoDB Atlas account, **or** a local `mongod` for development testing
 
 ## MongoDB Atlas setup (manual — one time)
 
 1. Create a free Atlas account at <https://www.mongodb.com/atlas>.
 2. Create a project and a cluster (the free shared tier is enough to start).
-3. Under **Database Access**, add a database user with a strong password and
-   the `readWrite` role on your database. Save the password somewhere safe.
-4. Under **Network Access**, add your current IP. For Render, allow access from
-   anywhere (`0.0.0.0/0`) or use Atlas IP access lists / private endpoints.
-5. Under **Database → Connect → Drivers → Node.js**, copy the connection
-   string. It looks like:
+3. Under **Database Access**, add a database user with `readWrite` on your
+   database and a strong password.
+4. Under **Network Access**, add your IP. For Render, allow `0.0.0.0/0` or use
+   private endpoints.
+5. Under **Database → Connect → Drivers → Node.js**, copy the connection string
+   (`mongodb+srv://…`). URL-encode special characters in the password.
+6. Put it in `server/.env` as `MONGODB_URI`; choose a `MONGODB_DB_NAME`.
+7. In production, set database and auth variables in the **Render dashboard**,
+   never in a committed file.
 
-   ```text
-   mongodb+srv://<user>:<url-encoded-password>@<cluster-host>/?retryWrites=true&w=majority
-   ```
-
-6. Paste it into `server/.env` as `MONGODB_URI` and choose a `MONGODB_DB_NAME`
-   (for example `bechedaw`). **URL-encode special characters in the password.**
-7. In production, set both variables in the **Render service dashboard**
-   instead of any file. Never commit a connection string.
-
-> The backend validates both variables at startup and refuses to listen without
-> a valid `mongodb://` or `mongodb+srv://` URI. Credentials are never logged.
+> The backend refuses to start if any required variable is missing or invalid.
+> Credentials are never written to logs.
 
 ## Getting started
 
-### 1. Backend
+### 1. Generate an auth secret
+
+```bash
+openssl rand -base64 32
+```
+
+### 2. Backend
 
 ```bash
 cd server
 npm install
-cp .env.example .env       # then fill in MONGODB_URI and MONGODB_DB_NAME
+cp .env.example .env       # then fill in MONGODB_URI and BETTER_AUTH_SECRET
 npm run dev                # http://localhost:4000
 ```
 
-Startup order is **validate config → connect to MongoDB → listen**. If the
-database is unreachable, the process exits with a non-zero code and no HTTP
-port is opened.
+Startup order is **validate config → connect to MongoDB → create Better Auth
+instance → listen**. The auth adapter receives the already-connected native
+MongoClient, so only one connection pool exists.
 
-### 2. Frontend
+### 3. Frontend
 
 ```bash
 cd client
 npm install
-cp .env.example .env.local # optional for Phase 01 defaults
+cp .env.example .env.local
 npm run dev                # http://localhost:3000
 ```
-
-Run the two commands in separate terminals; the applications are independent
-and do not yet communicate.
 
 ## Environment variables
 
@@ -112,22 +115,28 @@ and do not yet communicate.
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `NODE_ENV` | No | `development` | Runtime mode; one of `development`, `test`, `staging`, `production` |
+| `NODE_ENV` | No | `development` | `development`, `test`, `staging`, `production` |
 | `PORT` | No | `4000` | HTTP listen port (validated) |
 | `APP_NAME` | No | `Bechedaw API` | Display name in the root response |
-| `MONGODB_URI` | **Yes** | — | MongoDB connection string; `mongodb://` or `mongodb+srv://` |
-| `MONGODB_DB_NAME` | **Yes** | — | Explicit database name, e.g. `bechedaw` |
+| `MONGODB_URI` | **Yes** | — | `mongodb://` or `mongodb+srv://` connection string |
+| `MONGODB_DB_NAME` | **Yes** | — | Explicit database name |
+| `BETTER_AUTH_SECRET` | **Yes** | — | At least 32 characters; never committed |
+| `BETTER_AUTH_URL` | **Yes** | — | Public backend base URL, e.g. `http://localhost:4000` |
+| `CLIENT_URL` | No | `http://localhost:3000` | Frontend origin |
+| `TRUSTED_ORIGINS` | No | `CLIENT_URL` | Comma-separated CORS/trusted origins |
+
+Cookie attributes are production-safe: `httpOnly` always, `secure` and
+`SameSite=None` in production (cross-site Vercel → Render), `Lax` locally.
+Transactions are enabled in staging/production (Atlas replica sets) and
+disabled locally so a standalone `mongod` works.
 
 ### Client (`client/.env.local`)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | API base URL for later phases |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:4000` | Backend base URL for Better Auth |
 
-Copy the `.env.example` files as shown above. **Never commit** `.env`,
-`.env.local` or any file containing secrets. Only the `*.env.example` templates
-are versioned. Development values live in local files; production values live
-in the Vercel/Render dashboards.
+No backend secret is ever exposed to the browser.
 
 ## Available scripts
 
@@ -135,85 +144,72 @@ in the Vercel/Render dashboards.
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start with auto-reload via `tsx watch` |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run the compiled production server |
-| `npm run typecheck` | Type-check without emitting files |
+| `npm run dev` | Auto-reload via `tsx watch` |
+| `npm run build` | Compile TypeScript to `dist/` as ESM |
+| `npm start` | Run compiled `dist/server.js` |
+| `npm run typecheck` | Type-check without emitting |
 
 ### Frontend (`client/`)
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Start the Next.js development server |
-| `npm run build` | Create an optimized production build |
-| `npm start` | Serve the production build |
-| `npm run lint` | Run ESLint |
+| `npm run dev` / `npm run build` / `npm start` | Next.js lifecycle |
+| `npm run lint` | ESLint |
 
-## Health endpoints
+## API endpoints
 
-### `GET /health` — liveness
+### Health
 
-Confirms only that the HTTP process is alive. **Never** fails because of the
-database, so orchestrators can still detect a hung process.
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /health` | Liveness — independent of MongoDB |
+| `GET /health/ready` | Readiness — live MongoDB ping, `200` / `503` |
 
-```json
-{ "status": "ok", "service": "bechedaw-server", "environment": "development", "uptimeSeconds": 12, "timestamp": "2026-12-18T12:00:00.000Z" }
-```
+### Better Auth (native endpoints)
 
-### `GET /health/ready` — readiness
+| Endpoint | Method |
+| --- | --- |
+| `/api/auth/ok` | GET |
+| `/api/auth/sign-up/email` | POST |
+| `/api/auth/sign-in/email` | POST |
+| `/api/auth/sign-out` | POST |
+| `/api/auth/get-session` | GET |
+| `/api/auth/token` | GET |
+| `/api/auth/jwks` | GET |
 
-Checks the real Mongoose connection state. Returns `200` when connected and
-`503` when the database is unavailable or shutdown has begun. No credentials,
-hosts or driver details are exposed.
+### Protected
 
-```bash
-curl -i http://localhost:4000/health/ready
-```
+`GET /api/v1/auth/me` requires `Authorization: Bearer <JWT>`. The token is
+verified against the remote JWKS using `jose` (signature, `iss`, `aud`, `exp`).
+Missing/invalid/expired tokens return `401`. The response contains only `id`,
+`email` and `name` — never password hashes or secrets.
 
-```json
-{ "status": "ready", "database": "connected", "timestamp": "2026-12-18T12:00:00.000Z" }
-```
+## Security notes
 
-```json
-{ "status": "unavailable", "database": "disconnected", "timestamp": "2026-12-18T12:00:00.000Z" }
-```
-
-## Shutdown behaviour
-
-On `SIGTERM`/`SIGINT` the server: marks readiness as unavailable, stops
-accepting new connections, waits for in-flight requests, disconnects Mongoose,
-then exits. Repeating a signal never triggers a second shutdown sequence, and a
-10-second failsafe prevents a hung deploy.
+- CORS uses an explicit origin allow-list with `credentials: true`; no wildcard
+  origin is ever combined with credentials.
+- The Better Auth catch-all is mounted **before** `express.json()` so the raw
+  request stream is preserved.
+- Authorization headers, passwords, tokens and secrets are never logged.
+- Tokens are never trusted based on decoded payload alone; verification always
+  happens before identity is attached to the request.
 
 ## Development workflow
 
-Backend features follow this order:
+Backend: `Service → Controller → Route → Central Route Integration → Build → API Testing → Commit`.
 
-```text
-Service → Controller → Route → Central Route Integration → Build → API Testing → Commit
-```
+Frontend: `Component/Page → API Integration → Loading/Error/Empty States → Responsive Testing → Build → Commit`.
 
-Frontend features follow:
-
-```text
-Component/Page → API Integration → Loading/Error/Empty States → Responsive Testing → Build → Commit
-```
-
-Only one significant feature is implemented at a time.
-
-## Git conventions
-
-- `main` is the production branch; use feature branches for larger work.
-- Commit messages use [Conventional Commits](https://www.conventionalcommits.org/):
-  `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `ci:`.
-- Never force-push and never commit secrets.
+One significant feature at a time. Conventional Commits only. Never
+force-push, never commit secrets.
 
 ## Roadmap
 
 - [x] Phase 00 — project initialization, health check, builds
-- [x] Phase 01 — MongoDB Atlas configuration, Mongoose connection, readiness check
-- [ ] Phase 02 — planned next phase (awaiting approval)
-- [ ] Better Auth with JWT
+- [x] Phase 01 — MongoDB connection infrastructure, readiness check
+- [x] Phase 02 — Better Auth, MongoDB adapter, JWT + JWKS verification
+- [ ] Phase 03 — planned next phase (awaiting approval)
+- [ ] Roles and seller approval
 - [ ] Marketplace listings APIs
 - [ ] Payments, image hosting and AI assistant
 - [ ] CI/CD and production deployment

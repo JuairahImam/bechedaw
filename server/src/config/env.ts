@@ -1,20 +1,44 @@
 import 'dotenv/config';
 
+const parseOrigins = (value: string): string[] =>
+  value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+const nodeEnv = process.env.NODE_ENV ?? 'development';
+
 /**
  * Centralized, typed access to runtime configuration.
  * All environment reads for the server live here. No secret values are logged.
  */
 export const env = {
-  nodeEnv: process.env.NODE_ENV ?? 'development',
+  nodeEnv,
   port: process.env.PORT ?? '4000',
   appName: process.env.APP_NAME ?? 'Bechedaw API',
   mongodbUri: process.env.MONGODB_URI ?? '',
   mongodbDbName: process.env.MONGODB_DB_NAME ?? '',
+  betterAuthSecret: process.env.BETTER_AUTH_SECRET ?? '',
+  betterAuthUrl: process.env.BETTER_AUTH_URL ?? '',
+  clientUrl: process.env.CLIENT_URL ?? 'http://localhost:3000',
+  trustedOrigins: parseOrigins(
+    process.env.TRUSTED_ORIGINS ?? process.env.CLIENT_URL ?? 'http://localhost:3000',
+  ),
 } as const;
 
 const VALID_NODE_ENVS = new Set(['development', 'test', 'production', 'staging']);
 const MONGODB_URI_PATTERN = /^mongodb(?:\+srv)?:\/\/\S+$/;
 const DB_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+const MIN_SECRET_LENGTH = 32;
+
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 /** Fail fast at startup when configuration is missing or invalid. */
 export function validateEnv(): void {
@@ -27,6 +51,8 @@ export function validateEnv(): void {
   const missing: string[] = [];
   if (!env.mongodbUri) missing.push('MONGODB_URI');
   if (!env.mongodbDbName) missing.push('MONGODB_DB_NAME');
+  if (!env.betterAuthSecret) missing.push('BETTER_AUTH_SECRET');
+  if (!env.betterAuthUrl) missing.push('BETTER_AUTH_URL');
 
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
@@ -43,5 +69,21 @@ export function validateEnv(): void {
 
   if (!DB_NAME_PATTERN.test(env.mongodbDbName)) {
     throw new Error('MONGODB_DB_NAME contains invalid characters.');
+  }
+
+  if (env.betterAuthSecret.length < MIN_SECRET_LENGTH) {
+    throw new Error(`BETTER_AUTH_SECRET must be at least ${MIN_SECRET_LENGTH} characters.`);
+  }
+
+  if (!isHttpUrl(env.betterAuthUrl)) {
+    throw new Error('BETTER_AUTH_URL must be a valid http(s) URL.');
+  }
+
+  if (!isHttpUrl(env.clientUrl)) {
+    throw new Error('CLIENT_URL must be a valid http(s) URL.');
+  }
+
+  if (env.trustedOrigins.length === 0 || env.trustedOrigins.some((origin) => !isHttpUrl(origin))) {
+    throw new Error('TRUSTED_ORIGINS must contain at least one valid http(s) URL.');
   }
 }

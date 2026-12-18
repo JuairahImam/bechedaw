@@ -1,7 +1,8 @@
-import { createApp } from './app';
-import { connectDatabase, disconnectDatabase, formatDatabaseError } from './config/database';
-import { env, validateEnv } from './config/env';
-import { markShuttingDown } from './config/runtime';
+import { createApp } from './app.js';
+import { connectDatabase, disconnectDatabase, formatDatabaseError } from './config/database.js';
+import { env, validateEnv } from './config/env.js';
+import { markShuttingDown } from './config/runtime.js';
+import { createAuth } from './lib/auth.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -11,7 +12,9 @@ async function start(): Promise<void> {
   // Never accept HTTP traffic until the database connection is established.
   await connectDatabase();
 
-  const app = createApp();
+  // The auth adapter reuses the now-live Mongoose client.
+  const auth = createAuth();
+  const app = createApp(auth);
 
   const server = app.listen(env.port, () => {
     console.log(`[${env.nodeEnv}] ${env.appName} listening on port ${env.port}`);

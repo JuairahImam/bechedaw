@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 export interface AppError extends Error {
   statusCode?: number;
+  code?: string;
 }
 
 export const errorHandler = (
@@ -21,7 +22,8 @@ export const errorHandler = (
     success: false,
     error: {
       message: isProduction && statusCode >= 500 ? 'Internal server error' : err.message,
-      ...(!isProduction && err.stack ? { stack: err.stack } : {}),
+      ...(err.code ? { code: err.code } : {}),
+      ...(!isProduction && statusCode >= 500 && err.stack ? { stack: err.stack } : {}),
     },
   });
 };

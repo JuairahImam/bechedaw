@@ -1,16 +1,15 @@
-import type { SchemaOptions } from 'mongoose';
-
 /**
- * Shared conventions applied to every future domain schema:
+ * Shared conventions applied to every domain schema:
  * automatic createdAt/updatedAt, no __v, and clean JSON output.
+ * Kept structurally typed so it composes with schemas that use string ids.
  */
-export const baseSchemaOptions: SchemaOptions = {
+export const baseSchemaOptions = {
   timestamps: true,
-  versionKey: false,
+  versionKey: false as const,
   toJSON: {
     virtuals: true,
-    transform: (_document, returned) => {
-      const clean: Record<string, unknown> = { ...(returned as Record<string, unknown>) };
+    transform: (_document: unknown, returned: Record<string, unknown>) => {
+      const clean: Record<string, unknown> = { ...returned };
       delete clean._id;
       return clean;
     },

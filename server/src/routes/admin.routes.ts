@@ -1,0 +1,25 @@
+import { Router } from 'express';
+
+import * as adminController from '../controllers/admin.controller.js';
+import { authenticateJWT, authorize, rejectBannedUser } from '../middlewares/authorize.js';
+
+export const createAdminRouter = (): Router => {
+  const router = Router();
+
+  router.use(authenticateJWT, rejectBannedUser, authorize('ADMIN'));
+
+  router.get('/sellers/applications', adminController.listApplications);
+  router.get('/sellers/applications/:id', adminController.getApplication);
+  router.patch('/sellers/applications/:id/approve', adminController.approveApplication);
+  router.patch('/sellers/applications/:id/reject', adminController.rejectApplication);
+  router.patch('/sellers/:id/suspend', adminController.suspendSeller);
+  router.patch('/sellers/:id/restore', adminController.restoreSeller);
+
+  router.get('/users', adminController.listUsers);
+  router.get('/users/:id', adminController.getUser);
+  router.patch('/users/:id/ban', adminController.banUser);
+  router.patch('/users/:id/unban', adminController.unbanUser);
+  router.patch('/users/:id/promote-to-seller', adminController.promoteToSeller);
+
+  return router;
+};

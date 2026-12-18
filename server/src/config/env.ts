@@ -24,6 +24,9 @@ export const env = {
   trustedOrigins: parseOrigins(
     process.env.TRUSTED_ORIGINS ?? process.env.CLIENT_URL ?? 'http://localhost:3000',
   ),
+  bootstrapAdminEmails: parseOrigins(process.env.BOOTSTRAP_ADMIN_EMAILS ?? '').map((email) =>
+    email.toLowerCase(),
+  ),
 } as const;
 
 const VALID_NODE_ENVS = new Set(['development', 'test', 'production', 'staging']);
@@ -85,5 +88,10 @@ export function validateEnv(): void {
 
   if (env.trustedOrigins.length === 0 || env.trustedOrigins.some((origin) => !isHttpUrl(origin))) {
     throw new Error('TRUSTED_ORIGINS must contain at least one valid http(s) URL.');
+  }
+
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (env.bootstrapAdminEmails.some((email) => !emailPattern.test(email))) {
+    throw new Error('BOOTSTRAP_ADMIN_EMAILS contains an invalid email address.');
   }
 }

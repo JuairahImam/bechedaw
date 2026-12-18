@@ -1,9 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
-import { verifyAccessToken } from '../lib/jwt.js';
+import { extractBearerToken, verifyAccessToken } from '../lib/jwt.js';
 import { toAuthenticatedUser } from '../services/auth.service.js';
-
-const BEARER_PATTERN = /^Bearer\s+(.+)$/i;
 
 const unauthorized = (res: Response, message: string): void => {
   res.status(401).json({ success: false, error: { message } });
@@ -18,16 +16,15 @@ export const authenticate = async (
   res: Response,
   next: NextFunction,
 ): Promise<void> => {
-  const header = req.header('authorization');
-  const match = header ? BEARER_PATTERN.exec(header) : null;
+  const token = extractBearerToken(req.header('authorization'));
 
-  if (!match) {
+  if (!token) {
     unauthorized(res, 'Authentication required');
     return;
   }
 
   try {
-    const payload = await verifyAccessToken(match[1]);
+    const payload = await verifyAccessToken(token);
     const user = toAuthenticatedUser(payload);
 
     if (!user) {

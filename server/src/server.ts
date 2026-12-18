@@ -3,6 +3,7 @@ import { connectDatabase, disconnectDatabase, formatDatabaseError } from './conf
 import { env, validateEnv } from './config/env.js';
 import { markShuttingDown } from './config/runtime.js';
 import { createAuth } from './lib/auth.js';
+import { ensureIndexes } from './lib/ensure-indexes.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -11,6 +12,7 @@ async function start(): Promise<void> {
 
   // Never accept HTTP traffic until the database connection is established.
   await connectDatabase();
+  await ensureIndexes();
 
   // The auth adapter reuses the now-live Mongoose client.
   const auth = createAuth();

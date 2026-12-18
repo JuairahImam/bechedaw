@@ -8,3 +8,7 @@ npm-debug.log*
 .DS_Store
 *.tsbuildinfo
 .dist
+
+# Local-only reports and test harnesses (not versioned)
+/reports/
+/tests/

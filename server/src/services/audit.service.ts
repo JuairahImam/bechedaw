@@ -5,7 +5,7 @@ import { AuditLogModel } from '../models/audit-log.model.js';
 export interface AuditInput {
   actorId: string;
   action: string;
-  targetType: 'user' | 'seller_application';
+  targetType: 'user' | 'seller_application' | 'listing';
   targetId: string;
   note?: string;
 }

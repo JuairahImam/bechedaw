@@ -5,7 +5,7 @@ import { baseSchemaOptions } from './schema-options.js';
 export interface AuditLogDocument {
   actorId: string;
   action: string;
-  targetType: 'user' | 'seller_application';
+  targetType: 'user' | 'seller_application' | 'listing';
   targetId: string;
   note?: string;
   createdAt: Date;
@@ -16,7 +16,7 @@ const auditLogSchema = new Schema<AuditLogDocument>(
   {
     actorId: { type: String, required: true },
     action: { type: String, required: true },
-    targetType: { type: String, enum: ['user', 'seller_application'], required: true },
+    targetType: { type: String, enum: ['user', 'seller_application', 'listing'], required: true },
     targetId: { type: String, required: true },
     note: { type: String, maxlength: 500 },
   },

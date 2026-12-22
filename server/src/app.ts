@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express, { type Application } from 'express';
+import type {} from './types/express.js';
 
 import { env } from './config/env.js';
 import type { Auth } from './lib/auth.js';

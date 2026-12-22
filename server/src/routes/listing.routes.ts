@@ -14,6 +14,7 @@ export const createListingRouter = (): Router => {
 
   // Public routes first. `/my` must precede `/:id` so it is never treated as an id.
   router.get('/', listingController.listPublicListings);
+  router.get('/stats', listingController.getListingStats);
 
   router.get('/my', ...sellerGuard, listingController.listMyListings);
   router.get('/my/:id', ...sellerGuard, listingController.getMyListing);

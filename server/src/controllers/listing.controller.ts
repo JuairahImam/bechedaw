@@ -6,6 +6,7 @@ import * as listingService from '../services/listing.service.js';
 import {
   parseCreateListing,
   parsePagination,
+  parseSearchQuery,
   parseUpdateListing,
 } from '../validation/listing.schemas.js';
 import { parseObjectId } from '../validation/schemas.js';
@@ -47,9 +48,15 @@ export const archiveMyListing = asyncHandler(async (req: Request, res: Response)
 });
 
 export const listPublicListings = asyncHandler(async (req: Request, res: Response) => {
-  const result = await listingService.listPublicListings(parsePagination(req.query));
+  const result = await listingService.listPublicListings(parseSearchQuery(req.query));
 
   res.status(200).json({ success: true, data: result });
+});
+
+export const getListingStats = asyncHandler(async (_req: Request, res: Response) => {
+  const stats = await listingService.getListingStats();
+
+  res.status(200).json({ success: true, data: { stats } });
 });
 
 export const getPublicListing = asyncHandler(async (req: Request, res: Response) => {

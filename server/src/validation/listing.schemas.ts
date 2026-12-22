@@ -70,6 +70,37 @@ export const paginationSchema = z
   })
   .strict();
 
+export const searchQuerySchema = z
+  .object({
+    search: z.string().trim().min(1).max(100).optional(),
+    category: z
+      .string()
+      .trim()
+      .refine((value) => objectIdSchema.safeParse(value).success || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value), {
+        message: 'Invalid category id or slug',
+      })
+      .optional(),
+    condition: z.enum(LISTING_CONDITIONS).optional(),
+    minPrice: z.coerce.number().int().min(0).optional(),
+    maxPrice: z.coerce.number().int().min(0).optional(),
+    division: z.string().trim().min(1).max(100).optional(),
+    district: z.string().trim().min(1).max(100).optional(),
+    area: z.string().trim().min(1).max(150).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+    sort: z.enum(['newest', 'oldest', 'price_asc', 'price_desc', 'popular']).default('newest'),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice,
+    { message: 'minPrice must be less than or equal to maxPrice', path: ['minPrice'] },
+  );
+
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+export const parseSearchQuery = (input: unknown) => parseOrThrow(searchQuerySchema, input ?? {});
+
 export const moderationQuerySchema = paginationSchema.extend({
   status: z.enum(LISTING_STATUSES).optional(),
 });

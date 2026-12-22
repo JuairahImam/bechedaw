@@ -9,6 +9,5 @@ npm-debug.log*
 *.tsbuildinfo
 .dist
 
-# Local-only reports and test harnesses (not versioned)
+# Local-only phase reports (not versioned); tests/ is tracked
 /reports/
-/tests/

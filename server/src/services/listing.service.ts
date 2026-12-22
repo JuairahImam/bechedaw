@@ -12,6 +12,7 @@ import {
   createListingSchema,
   paginationSchema,
   updateListingSchema,
+  type SearchQuery,
 } from '../validation/listing.schemas.js';
 import { recordAudit } from './audit.service.js';
 
@@ -264,22 +265,122 @@ export const archiveMyListing = async (id: string, sellerId: string) =>
     return toView(archived as unknown as ListingViewDoc, true);
   });
 
-export const listPublicListings = async (pagination: Pagination) => {
-  const filter = { status: 'APPROVED' as const, isAvailable: true };
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SORTS: Record<SearchQuery['sort'], Record<string, 1 | -1>> = {
+  newest: { createdAt: -1, _id: -1 },
+  oldest: { createdAt: 1, _id: 1 },
+  price_asc: { price: 1, _id: 1 },
+  price_desc: { price: -1, _id: -1 },
+  popular: { viewCount: -1, _id: -1 },
+};
+
+const resolveCategoryFilter = async (value: string | undefined): Promise<Types.ObjectId | undefined> => {
+  if (!value) return undefined;
+  if (/^[0-9a-fA-F]{24}$/.test(value)) return new Types.ObjectId(value);
+
+  const category = await CategoryModel.findOne({ slug: value }).lean().exec();
+  if (!category) throw badRequest('Category not found', 'INVALID_CATEGORY');
+  return new Types.ObjectId(String(category._id));
+};
+
+const searchPaginationOf = (query: SearchQuery, total: number) => ({
+  page: query.page,
+  limit: query.limit,
+  total,
+  totalPages: Math.ceil(total / query.limit),
+  hasNextPage: query.page * query.limit < total,
+  hasPreviousPage: query.page > 1,
+});
+
+export const listPublicListings = async (query: SearchQuery) => {
+  const filter: Record<string, unknown> = { status: 'APPROVED', isAvailable: true };
+
+  const category = await resolveCategoryFilter(query.category);
+  if (category) filter.category = category;
+  if (query.condition) filter.condition = query.condition;
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    const price: Record<string, number> = {};
+    if (query.minPrice !== undefined) price.$gte = query.minPrice;
+    if (query.maxPrice !== undefined) price.$lte = query.maxPrice;
+    filter.price = price;
+  }
+  if (query.division) filter['location.division'] = query.division;
+  if (query.district) filter['location.district'] = query.district;
+  if (query.area) filter['location.area'] = query.area;
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), 'i');
+    filter.$or = [{ title: pattern }, { description: pattern }];
+  }
+
   const docs = await ListingModel.find(filter)
     .select(safeProjection)
     .populate('seller', 'name')
     .populate('category', 'name slug')
-    .sort({ createdAt: -1 })
-    .skip((pagination.page - 1) * pagination.limit)
-    .limit(pagination.limit)
+    .sort(SORTS[query.sort])
+    .skip((query.page - 1) * query.limit)
+    .limit(query.limit)
     .lean()
     .exec();
   const total = await ListingModel.countDocuments(filter).exec();
 
   return {
     items: docs.map((doc) => toView(doc as unknown as ListingViewDoc, false)),
-    pagination: paginationOf(pagination, total),
+    pagination: searchPaginationOf(query, total),
+  };
+};
+
+export const getListingStats = async () => {
+  const [result] = await ListingModel.aggregate([
+    { $match: { status: 'APPROVED', isAvailable: true } },
+    {
+      $facet: {
+        total: [{ $count: 'count' }],
+        byCategory: [
+          { $group: { _id: '$category', count: { $sum: 1 } } },
+          {
+            $lookup: {
+              from: 'categories',
+              localField: '_id',
+              foreignField: '_id',
+              as: 'category',
+            },
+          },
+          {
+            $project: {
+              categoryId: { $toString: '$_id' },
+              name: { $arrayElemAt: ['$category.name', 0] },
+              count: 1,
+              _id: 0,
+            },
+          },
+          { $sort: { count: -1, name: 1 } },
+        ],
+        byCondition: [
+          { $group: { _id: '$condition', count: { $sum: 1 } } },
+          { $project: { condition: '$_id', count: 1, _id: 0 } },
+          { $sort: { count: -1, condition: 1 } },
+        ],
+        priceRange: [
+          { $group: { _id: null, minPrice: { $min: '$price' }, maxPrice: { $max: '$price' } } },
+        ],
+      },
+    },
+  ]);
+
+  const facet = (result ?? {}) as {
+    total?: Array<{ count: number }>;
+    byCategory?: Array<{ categoryId: string; name?: string; count: number }>;
+    byCondition?: Array<{ condition: string; count: number }>;
+    priceRange?: Array<{ minPrice: number; maxPrice: number }>;
+  };
+
+  return {
+    totalApprovedListings: facet.total?.[0]?.count ?? 0,
+    byCategory: facet.byCategory ?? [],
+    byCondition: facet.byCondition ?? [],
+    minPrice: facet.priceRange?.[0]?.minPrice ?? null,
+    maxPrice: facet.priceRange?.[0]?.maxPrice ?? null,
   };
 };
 

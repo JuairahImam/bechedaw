@@ -1,11 +1,29 @@
 import { mongodbAdapter } from '@better-auth/mongo-adapter';
-import { betterAuth } from 'better-auth';
+import { APIError, betterAuth } from 'better-auth';
+import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { jwt } from 'better-auth/plugins';
 import mongoose from 'mongoose';
 
 import { env } from '../config/env.js';
+import { SellerApplicationModel } from '../models/seller-application.model.js';
 import { UserModel } from '../models/user.model.js';
 import { ROLES, SELLER_STATUSES } from '../types/domain.js';
+
+const PASSWORD_POLICY_MESSAGE =
+  'Password must be at least 6 characters and contain at least one uppercase and one lowercase letter';
+
+/**
+ * Better Auth 1.7.30 validates only length; complexity is enforced through the
+ * supported `emailAndPassword.password.hash` hook before any user is created.
+ */
+const assertPasswordPolicy = (password: string): void => {
+  if (password.length < 6 || !/[A-Z]/.test(password) || !/[a-z]/.test(password)) {
+    throw new APIError('BAD_REQUEST', {
+      message: PASSWORD_POLICY_MESSAGE,
+      code: 'PASSWORD_POLICY',
+    });
+  }
+};
 
 /**
  * Builds the auth instance lazily, after the shared Mongoose connection is
@@ -13,8 +31,8 @@ import { ROLES, SELLER_STATUSES } from '../types/domain.js';
  * second, unmanaged connection pool.
  *
  * Authorization fields are server-owned: `input: false` prevents sign-up and
- * profile payloads from setting them. Only the bootstrap e-mail hook below may
- * create an ADMIN.
+ * profile payloads from setting them. `intendedRole` is a transient sign-up
+ * field consumed by the create hooks and never stored or returned.
  */
 export const createAuth = () => {
   const client = mongoose.connection.getClient();
@@ -60,14 +78,84 @@ export const createAuth = () => {
           input: false,
           returned: true,
         },
+        // Transient sign-up intent: BUYER -> USER/NOT_APPLIED,
+        // SELLER -> USER/PENDING (approval still required).
+        intendedRole: {
+          type: ['BUYER', 'SELLER'],
+          required: false,
+          defaultValue: 'BUYER',
+          input: true,
+          returned: false,
+        },
+        profileImage: {
+          type: 'string',
+          required: false,
+          defaultValue: null,
+          input: false,
+          returned: true,
+        },
+        phone: {
+          type: 'string',
+          required: false,
+          defaultValue: null,
+          input: false,
+          returned: true,
+        },
+        address: {
+          type: 'string',
+          required: false,
+          defaultValue: null,
+          input: false,
+          returned: true,
+        },
+        businessName: {
+          type: 'string',
+          required: false,
+          defaultValue: null,
+          input: false,
+          returned: true,
+        },
+        businessDescription: {
+          type: 'string',
+          required: false,
+          defaultValue: null,
+          input: false,
+          returned: true,
+        },
       },
     },
     databaseHooks: {
       user: {
         create: {
+          before: async (data) => {
+            const isBootstrapAdmin =
+              typeof data.email === 'string' &&
+              env.bootstrapAdminEmails.includes(data.email.toLowerCase());
+
+            return {
+              data: {
+                ...data,
+                role: isBootstrapAdmin ? 'ADMIN' : 'USER',
+                sellerStatus: isBootstrapAdmin
+                  ? 'NOT_APPLIED'
+                  : data.intendedRole === 'SELLER'
+                    ? 'PENDING'
+                    : 'NOT_APPLIED',
+                isBanned: false,
+                isVerified: false,
+              },
+            };
+          },
           after: async (user) => {
-            if (env.bootstrapAdminEmails.includes(user.email.toLowerCase())) {
-              await UserModel.updateOne({ _id: user.id }, { $set: { role: 'ADMIN' } });
+            // Never persist the transient sign-up intent.
+            await UserModel.updateOne({ _id: user.id }, { $unset: { intendedRole: '' } });
+
+            if (env.bootstrapAdminEmails.includes(user.email.toLowerCase())) return;
+
+            // A seller registration creates a pending application so the
+            // existing admin approval workflow handles it end-to-end.
+            if (user.intendedRole === 'SELLER') {
+              await SellerApplicationModel.create([{ userId: user.id, status: 'PENDING' }]);
             }
           },
         },
@@ -75,14 +163,23 @@ export const createAuth = () => {
     },
     emailAndPassword: {
       enabled: true,
-      minPasswordLength: 8,
+      minPasswordLength: 6,
       maxPasswordLength: 128,
       requireEmailVerification: false,
+      password: {
+        hash: async (password) => {
+          assertPasswordPolicy(password);
+          return hashPassword(password);
+        },
+        verify: async ({ hash, password }) => verifyPassword({ hash, password }),
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
-      cookieCache: { enabled: true, maxAge: 5 * 60 },
+      // Session reads live user state so approvals, bans and profile updates
+      // are reflected immediately instead of staying stale in a signed cookie.
+      cookieCache: { enabled: false },
     },
     defaultCookieAttributes: {
       httpOnly: true,

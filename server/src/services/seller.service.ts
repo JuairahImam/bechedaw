@@ -8,13 +8,30 @@ import {
 } from '../models/seller-application.model.js';
 import type { SellerStatus } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
-import { getUserById, updateUser } from './user.service.js';
+import { getUserById, updateUser, type UserPatch } from './user.service.js';
 
+export interface SellerApplicationInput {
+  statement?: string;
+  businessName?: string;
+  businessDescription?: string;
+  nidOrDocument?: string;
+}
+
+/** Safe projection for the applicant — never contains documents or reviewer data. */
 export interface ApplicationView {
   id: string;
   userId: string;
   status: SellerStatus;
   statement?: string;
+  businessName?: string;
+  businessDescription?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Admin-only projection adds sensitive document references and decision metadata. */
+export interface AdminApplicationView extends ApplicationView {
+  nidOrDocument?: string;
   decidedAt?: Date;
   decidedBy?: string;
   decisionNote?: string;
@@ -22,8 +39,6 @@ export interface ApplicationView {
   suspendedBy?: string;
   restoredAt?: Date;
   restoredBy?: string;
-  createdAt: Date;
-  updatedAt: Date;
 }
 
 type ApplicationDoc = Partial<SellerApplicationDocument> & { _id: unknown };
@@ -33,6 +48,15 @@ const toView = (doc: ApplicationDoc): ApplicationView => ({
   userId: doc.userId ?? '',
   status: doc.status ?? 'PENDING',
   ...(doc.statement ? { statement: doc.statement } : {}),
+  ...(doc.businessName ? { businessName: doc.businessName } : {}),
+  ...(doc.businessDescription ? { businessDescription: doc.businessDescription } : {}),
+  createdAt: doc.createdAt ?? new Date(0),
+  updatedAt: doc.updatedAt ?? new Date(0),
+});
+
+const toAdminView = (doc: ApplicationDoc): AdminApplicationView => ({
+  ...toView(doc),
+  ...(doc.nidOrDocument ? { nidOrDocument: doc.nidOrDocument } : {}),
   ...(doc.decidedAt ? { decidedAt: doc.decidedAt } : {}),
   ...(doc.decidedBy ? { decidedBy: doc.decidedBy } : {}),
   ...(doc.decisionNote ? { decisionNote: doc.decisionNote } : {}),
@@ -40,8 +64,6 @@ const toView = (doc: ApplicationDoc): ApplicationView => ({
   ...(doc.suspendedBy ? { suspendedBy: doc.suspendedBy } : {}),
   ...(doc.restoredAt ? { restoredAt: doc.restoredAt } : {}),
   ...(doc.restoredBy ? { restoredBy: doc.restoredBy } : {}),
-  createdAt: doc.createdAt ?? new Date(0),
-  updatedAt: doc.updatedAt ?? new Date(0),
 });
 
 const findApplication = async (id: string, session?: ClientSession): Promise<ApplicationView> => {
@@ -50,7 +72,19 @@ const findApplication = async (id: string, session?: ClientSession): Promise<App
   return toView(doc as ApplicationDoc);
 };
 
-export const applyForSeller = async (userId: string, statement?: string): Promise<ApplicationView> =>
+const findApplicationForAdmin = async (
+  id: string,
+  session?: ClientSession,
+): Promise<AdminApplicationView> => {
+  const doc = await SellerApplicationModel.findOne({ _id: id }, null, { session }).lean().exec();
+  if (!doc) throw notFound('Seller application not found');
+  return toAdminView(doc as ApplicationDoc);
+};
+
+export const applyForSeller = async (
+  userId: string,
+  input: SellerApplicationInput = {},
+): Promise<ApplicationView> =>
   withTransaction(async (session) => {
     const user = await getUserById(userId, session);
 
@@ -70,9 +104,10 @@ export const applyForSeller = async (userId: string, statement?: string): Promis
       throw conflict('A pending application already exists', 'DUPLICATE_APPLICATION');
     }
 
-    const created = await SellerApplicationModel.create([{ userId, status: 'PENDING', statement }], {
-      session,
-    });
+    const created = await SellerApplicationModel.create(
+      [{ userId, status: 'PENDING', ...input }],
+      { session },
+    );
     await updateUser(userId, { sellerStatus: 'PENDING' }, session);
 
     return toView(created[0] as ApplicationDoc);
@@ -83,13 +118,13 @@ export const getMyApplication = async (userId: string): Promise<ApplicationView 
   return doc ? toView(doc as ApplicationDoc) : null;
 };
 
-export const listApplications = async (): Promise<ApplicationView[]> => {
+export const listApplicationsForAdmin = async (): Promise<AdminApplicationView[]> => {
   const docs = await SellerApplicationModel.find().sort({ createdAt: -1 }).lean().exec();
-  return docs.map((doc) => toView(doc as ApplicationDoc));
+  return docs.map((doc) => toAdminView(doc as ApplicationDoc));
 };
 
-export const getApplicationById = async (id: string): Promise<ApplicationView> =>
-  findApplication(id);
+export const getApplicationForAdmin = async (id: string): Promise<AdminApplicationView> =>
+  findApplicationForAdmin(id);
 
 export const approveApplication = async (
   id: string,
@@ -111,7 +146,11 @@ export const approveApplication = async (
       { $set: { status: 'APPROVED', decidedAt: new Date(), decidedBy: adminId, decisionNote: note } },
       { session },
     );
-    await updateUser(application.userId, { role: 'SELLER', sellerStatus: 'APPROVED' }, session);
+    const fullDoc = await SellerApplicationModel.findById(id, null, { session }).lean().exec();
+    const userPatch: UserPatch = { role: 'SELLER', sellerStatus: 'APPROVED' };
+    if (fullDoc?.businessName) userPatch.businessName = fullDoc.businessName;
+    if (fullDoc?.businessDescription) userPatch.businessDescription = fullDoc.businessDescription;
+    await updateUser(application.userId, userPatch, session);
     await recordAudit(
       {
         actorId: adminId,

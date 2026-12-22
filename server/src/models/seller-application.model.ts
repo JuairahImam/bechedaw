@@ -7,6 +7,10 @@ export interface SellerApplicationDocument {
   userId: string;
   status: SellerStatus;
   statement?: string;
+  businessName?: string;
+  businessDescription?: string;
+  /** Sensitive document reference — admin-only access, never public. */
+  nidOrDocument?: string;
   decidedAt?: Date;
   decidedBy?: string;
   decisionNote?: string;
@@ -22,7 +26,10 @@ const sellerApplicationSchema = new Schema<SellerApplicationDocument>(
   {
     userId: { type: String, required: true },
     status: { type: String, enum: SELLER_STATUSES, default: 'PENDING', required: true },
-    statement: { type: String, maxlength: 1000 },
+    statement: { type: String, trim: true, maxlength: 1000 },
+    businessName: { type: String, trim: true, maxlength: 100 },
+    businessDescription: { type: String, trim: true, maxlength: 1000 },
+    nidOrDocument: { type: String, trim: true, maxlength: 2048 },
     decidedAt: { type: Date },
     decidedBy: { type: String },
     decisionNote: { type: String, maxlength: 500 },

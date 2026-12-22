@@ -7,7 +7,7 @@ import { parseOrThrow, sellerApplySchema } from '../validation/schemas.js';
 
 export const applyForSeller = asyncHandler(async (req: Request, res: Response) => {
   const body = parseOrThrow(sellerApplySchema, req.body ?? {});
-  const application = await sellerService.applyForSeller(currentUserId(req), body.statement);
+  const application = await sellerService.applyForSeller(currentUserId(req), body);
 
   res.status(201).json({ success: true, data: { application } });
 });

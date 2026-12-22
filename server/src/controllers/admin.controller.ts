@@ -13,12 +13,12 @@ import {
 } from '../validation/schemas.js';
 
 export const listApplications = asyncHandler(async (_req: Request, res: Response) => {
-  const applications = await sellerService.listApplications();
+  const applications = await sellerService.listApplicationsForAdmin();
   res.status(200).json({ success: true, data: { applications } });
 });
 
 export const getApplication = asyncHandler(async (req: Request, res: Response) => {
-  const application = await sellerService.getApplicationById(parseObjectId(req.params.id));
+  const application = await sellerService.getApplicationForAdmin(parseObjectId(req.params.id));
   res.status(200).json({ success: true, data: { application } });
 });
 

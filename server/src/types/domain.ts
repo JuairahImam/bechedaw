@@ -70,3 +70,17 @@ export interface SafeUser {
   isBanned: boolean;
   isVerified: boolean;
 }
+
+/** Safe, self-owned profile data. Never contains credentials or documents. */
+export interface SafeProfile {
+  id: string;
+  name: string | null;
+  email: string;
+  role: Role;
+  sellerStatus: SellerStatus;
+  profileImage: string | null;
+  phone: string | null;
+  address: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
+}

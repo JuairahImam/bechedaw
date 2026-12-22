@@ -14,6 +14,7 @@
     "test:models": "bash tests/models.test.sh",
     "test:listings": "bash tests/listings.test.sh",
     "test:search": "bash tests/search.test.sh",
+    "test:profile": "bash tests/profile.test.sh",
     "seed:categories": "tsx src/scripts/seed-categories.ts"
   },
   "engines": {

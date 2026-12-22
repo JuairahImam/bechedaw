@@ -5,8 +5,8 @@ import { ROLES, SELLER_STATUSES, type Role, type SellerStatus } from '../types/d
 
 /**
  * Read model for the Better Auth `user` collection. Better Auth remains the
- * sole writer of credential fields; this model only owns authorization fields
- * and the indexes that support authorization queries.
+ * sole writer of credential fields; this model owns authorization fields,
+ * profile fields and the indexes that support authorization queries.
  */
 export interface UserDocument {
   /** Better Auth ids are strings; typed as unknown to bridge Mongoose's ObjectId default. */
@@ -17,6 +17,11 @@ export interface UserDocument {
   isVerified: boolean;
   email?: string;
   name?: string;
+  profileImage?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
 }
 
 const userSchema = new Schema<UserDocument>(
@@ -25,8 +30,16 @@ const userSchema = new Schema<UserDocument>(
     sellerStatus: { type: String, enum: SELLER_STATUSES, default: 'NOT_APPLIED', index: true },
     isBanned: { type: Boolean, default: false, index: true },
     isVerified: { type: Boolean, default: false },
+    profileImage: { type: String, default: null, trim: true, maxlength: 2048 },
+    phone: { type: String, default: null, trim: true, maxlength: 30 },
+    address: { type: String, default: null, trim: true, maxlength: 300 },
+    businessName: { type: String, default: null, trim: true, maxlength: 100 },
+    businessDescription: { type: String, default: null, trim: true, maxlength: 1000 },
   },
   { ...baseSchemaOptions, collection: 'user', strict: false },
 );
 
-export const UserModel: Model<UserDocument> = model<UserDocument>('AuthUser', userSchema);
+export const UserModel: Model<UserDocument> = model<UserDocument>(
+  'AuthUser',
+  userSchema,
+);

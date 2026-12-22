@@ -9,6 +9,7 @@ import { createMeRouter } from './me.routes.js';
 import { createNotificationRouter } from './notification.routes.js';
 import { createOrderRouter } from './order.routes.js';
 import { createPaymentRouter } from './payment.routes.js';
+import { createReviewRouter } from './review.routes.js';
 import { createSellerRouter } from './seller.routes.js';
 import { createWishlistRouter } from './wishlist.routes.js';
 
@@ -25,6 +26,7 @@ export const createApiRouter = (): Router => {
   router.use('/api/v1/wishlist', createWishlistRouter());
   router.use('/api/v1/orders', createOrderRouter());
   router.use('/api/v1/payments', createPaymentRouter());
+  router.use('/api/v1/reviews', createReviewRouter());
   router.use('/api/v1/notifications', createNotificationRouter());
   router.use('/api/v1/admin', createAdminRouter());
 

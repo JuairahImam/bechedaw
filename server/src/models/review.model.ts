@@ -4,6 +4,7 @@ import { baseSchemaOptions } from './schema-options.js';
 import { REVIEW_STATUSES, type ReviewStatus } from '../types/domain.js';
 
 export interface ReviewDocument {
+  order?: Types.ObjectId;
   listing: Types.ObjectId;
   reviewer: Types.ObjectId;
   seller: Types.ObjectId;
@@ -16,6 +17,7 @@ export interface ReviewDocument {
 
 const reviewSchema = new Schema<ReviewDocument>(
   {
+    order: { type: Schema.Types.ObjectId, ref: 'Order' },
     listing: { type: Schema.Types.ObjectId, ref: 'Listing', required: true },
     reviewer: { type: Schema.Types.ObjectId, ref: 'AuthUser', required: true },
     seller: { type: Schema.Types.ObjectId, ref: 'AuthUser', required: true },
@@ -26,8 +28,12 @@ const reviewSchema = new Schema<ReviewDocument>(
   { ...baseSchemaOptions, collection: 'reviews' },
 );
 
-// One review per buyer per listing; historical edits update the same document.
+// One review per buyer per listing, and at most one review per order.
 reviewSchema.index({ listing: 1, reviewer: 1 }, { unique: true });
+reviewSchema.index(
+  { order: 1 },
+  { unique: true, partialFilterExpression: { order: { $exists: true, $type: 'objectId' } } },
+);
 reviewSchema.index({ listing: 1, status: 1 });
 reviewSchema.index({ seller: 1, status: 1 });
 reviewSchema.index({ reviewer: 1, createdAt: -1 });

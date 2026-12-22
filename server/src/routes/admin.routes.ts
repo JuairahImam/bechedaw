@@ -6,6 +6,7 @@ import { createAdminCategoryRouter } from './admin-category.routes.js';
 import { createAdminListingRouter } from './admin-listing.routes.js';
 import { createAdminOrderRouter } from './admin-order.routes.js';
 import { createAdminTransactionRouter } from './admin-payment.routes.js';
+import { createAdminReviewRouter } from './admin-review.routes.js';
 
 export const createAdminRouter = (): Router => {
   const router = Router();
@@ -16,6 +17,7 @@ export const createAdminRouter = (): Router => {
   router.use('/listings', createAdminListingRouter());
   router.use('/orders', createAdminOrderRouter());
   router.use('/transactions', createAdminTransactionRouter());
+  router.use('/reviews', createAdminReviewRouter());
 
   router.get('/sellers/applications', adminController.listApplications);
   router.get('/sellers/applications/:id', adminController.getApplication);

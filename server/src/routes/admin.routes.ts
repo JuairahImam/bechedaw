@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import * as adminController from '../controllers/admin.controller.js';
 import { authenticateJWT, authorize, rejectBannedUser } from '../middlewares/authorize.js';
+import { createAdminCategoryRouter } from './admin-category.routes.js';
 import { createAdminListingRouter } from './admin-listing.routes.js';
 
 export const createAdminRouter = (): Router => {
@@ -9,6 +10,7 @@ export const createAdminRouter = (): Router => {
 
   router.use(authenticateJWT, rejectBannedUser, authorize('ADMIN'));
 
+  router.use('/categories', createAdminCategoryRouter());
   router.use('/listings', createAdminListingRouter());
 
   router.get('/sellers/applications', adminController.listApplications);

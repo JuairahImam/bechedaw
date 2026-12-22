@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import { createProtectedAuthRouter } from './auth.routes.js';
 import { createAdminRouter } from './admin.routes.js';
+import { createCategoryRouter } from './category.routes.js';
 import { createHealthRouter } from './health.routes.js';
 import { createListingRouter } from './listing.routes.js';
 import { createMeRouter } from './me.routes.js';
@@ -14,6 +15,7 @@ export const createApiRouter = (): Router => {
   router.use('/health', createHealthRouter());
   router.use('/api/v1/auth', createProtectedAuthRouter());
   router.use('/api/v1/me', createMeRouter());
+  router.use('/api/v1/categories', createCategoryRouter());
   router.use('/api/v1/seller', createSellerRouter());
   router.use('/api/v1/listings', createListingRouter());
   router.use('/api/v1/admin', createAdminRouter());

@@ -8,6 +8,7 @@ import {
 } from '../models/seller-application.model.js';
 import type { SellerStatus } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
+import { createNotification } from './notification.service.js';
 import { getUserById, updateUser, type UserPatch } from './user.service.js';
 
 export interface SellerApplicationInput {
@@ -161,6 +162,16 @@ export const approveApplication = async (
       },
       session,
     );
+    await createNotification(
+      {
+        recipientId: application.userId,
+        type: 'SELLER_APPLICATION_APPROVED',
+        title: 'Seller Application Approved',
+        message: 'Congratulations! Your seller account is now approved. You can start creating listings.',
+        link: '/dashboard/seller',
+      },
+      session,
+    );
 
     return findApplication(id, session);
   });
@@ -193,6 +204,18 @@ export const rejectApplication = async (
         targetType: 'seller_application',
         targetId: id,
         note,
+      },
+      session,
+    );
+    await createNotification(
+      {
+        recipientId: application.userId,
+        type: 'SELLER_APPLICATION_REJECTED',
+        title: 'Seller Application Rejected',
+        message: note
+          ? `Your seller application was rejected: ${note}`
+          : 'Your seller application was rejected. You may apply again with updated details.',
+        link: '/dashboard/user/become-seller',
       },
       session,
     );
@@ -231,6 +254,18 @@ export const suspendSeller = async (
       },
       session,
     );
+    await createNotification(
+      {
+        recipientId: application.userId,
+        type: 'SELLER_SUSPENDED',
+        title: 'Seller Account Suspended',
+        message: note
+          ? `Your seller account has been suspended: ${note}`
+          : 'Your seller account has been temporarily suspended by an administrator.',
+        link: '/dashboard/seller',
+      },
+      session,
+    );
 
     return findApplication(id, session);
   });
@@ -255,6 +290,16 @@ export const restoreSeller = async (id: string, adminId: string): Promise<Applic
         action: 'SELLER_RESTORED',
         targetType: 'seller_application',
         targetId: id,
+      },
+      session,
+    );
+    await createNotification(
+      {
+        recipientId: application.userId,
+        type: 'SELLER_RESTORED',
+        title: 'Seller Account Restored',
+        message: 'Your seller account has been restored. You can resume managing your listings.',
+        link: '/dashboard/seller',
       },
       session,
     );

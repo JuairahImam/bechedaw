@@ -1,6 +1,7 @@
 import { AuditLogModel } from '../models/audit-log.model.js';
 import { CategoryModel } from '../models/category.model.js';
 import { ListingModel } from '../models/listing.model.js';
+import { NotificationModel } from '../models/notification.model.js';
 import { OrderModel } from '../models/order.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { ReviewModel } from '../models/review.model.js';
@@ -14,6 +15,7 @@ const MANAGED_MODELS = [
   AuditLogModel,
   CategoryModel,
   ListingModel,
+  NotificationModel,
   ReviewModel,
   WishlistModel,
   OrderModel,

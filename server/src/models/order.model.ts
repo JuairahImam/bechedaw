@@ -4,15 +4,20 @@ import { baseSchemaOptions } from './schema-options.js';
 import {
   CURRENCY,
   ORDER_STATUSES,
+  PAYMENT_STATUSES,
   type Currency,
   type MoneyMinorUnits,
   type OrderStatus,
+  type PaymentStatus,
 } from '../types/domain.js';
 
 export interface OrderItem {
   listing: Types.ObjectId;
   title: string;
+  slug?: string;
   image?: string;
+  /** Immutable seller snapshot; absent on orders created before Phase 10. */
+  seller?: Types.ObjectId;
   unitPrice: MoneyMinorUnits;
   quantity: number;
   lineTotal: MoneyMinorUnits;
@@ -44,6 +49,7 @@ export interface OrderDocument {
   deliveryAddress: DeliveryAddress;
   buyerMessage?: string;
   status: OrderStatus;
+  paymentStatus: PaymentStatus;
   statusHistory: OrderStatusEntry[];
   currency: Currency;
   createdAt: Date;
@@ -54,7 +60,9 @@ const orderItemSchema = new Schema<OrderItem>(
   {
     listing: { type: Schema.Types.ObjectId, ref: 'Listing', required: true },
     title: { type: String, required: true, trim: true, maxlength: 150 },
+    slug: { type: String, trim: true, maxlength: 180 },
     image: { type: String, trim: true, maxlength: 2048 },
+    seller: { type: Schema.Types.ObjectId, ref: 'AuthUser' },
     unitPrice: { type: Number, required: true, min: 0, validate: Number.isInteger },
     quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
     lineTotal: { type: Number, required: true, min: 0, validate: Number.isInteger },
@@ -95,6 +103,7 @@ const orderSchema = new Schema<OrderDocument>(
     deliveryAddress: { type: deliveryAddressSchema, required: true },
     buyerMessage: { type: String, trim: true, maxlength: 500 },
     status: { type: String, enum: ORDER_STATUSES, default: 'PENDING', required: true },
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'PENDING', required: true },
     statusHistory: { type: [statusHistorySchema], default: [] },
     currency: { type: String, enum: [CURRENCY], default: CURRENCY, required: true },
   },
@@ -118,6 +127,7 @@ orderSchema.pre('validate', function () {
 orderSchema.index({ buyer: 1, createdAt: -1 });
 orderSchema.index({ seller: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ paymentStatus: 1, createdAt: -1 });
 orderSchema.index({ buyer: 1, status: 1 });
 
 export const OrderModel: Model<OrderDocument> = model<OrderDocument>('Order', orderSchema);

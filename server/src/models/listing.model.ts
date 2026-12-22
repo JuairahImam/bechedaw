@@ -28,6 +28,9 @@ export interface ListingDocument {
   moderatedAt?: Date;
   moderationNote?: string;
   isAvailable: boolean;
+  isFeatured: boolean;
+  /** Reserved units remaining; legacy listings without this field are treated as 1. */
+  stockQuantity: number;
   viewCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +70,14 @@ const listingSchema = new Schema<ListingDocument>(
     moderatedAt: { type: Date },
     moderationNote: { type: String, trim: true, maxlength: 500 },
     isAvailable: { type: Boolean, default: true },
+    isFeatured: { type: Boolean, default: false, index: true },
+    stockQuantity: {
+      type: Number,
+      default: 1,
+      min: 0,
+      max: 100000,
+      validate: Number.isInteger,
+    },
     viewCount: { type: Number, default: 0, min: 0, validate: Number.isInteger },
   },
   { ...baseSchemaOptions, collection: 'listings' },

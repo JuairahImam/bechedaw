@@ -34,6 +34,7 @@ export const createListingSchema = z
     images: z.array(imageSchema).max(20).default([]),
     location: locationSchema,
     isAvailable: z.boolean().default(true),
+    stockQuantity: z.number().int().min(1).max(100000).default(1),
   })
   .strict()
   .refine((value) => value.originalPrice === undefined || value.originalPrice >= value.price, {
@@ -52,6 +53,7 @@ export const updateListingSchema = z
     images: z.array(imageSchema).max(20).optional(),
     location: locationSchema.optional(),
     isAvailable: z.boolean().optional(),
+    stockQuantity: z.number().int().min(0).max(100000).optional(),
   })
   .strict()
   .refine(
@@ -86,6 +88,10 @@ export const searchQuerySchema = z
     division: z.string().trim().min(1).max(100).optional(),
     district: z.string().trim().min(1).max(100).optional(),
     area: z.string().trim().min(1).max(150).optional(),
+    featured: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     limit: z.coerce.number().int().min(1).max(50).default(20),
     sort: z.enum(['newest', 'oldest', 'price_asc', 'price_desc', 'popular']).default('newest'),
@@ -113,9 +119,14 @@ export const moderationNoteSchema = z
   .object({ note: z.string().trim().max(500).optional() })
   .strict();
 
+export const featureListingSchema = z
+  .object({ isFeatured: z.boolean() })
+  .strict();
+
 export const parseCreateListing = (input: unknown) => parseOrThrow(createListingSchema, input ?? {});
 export const parseUpdateListing = (input: unknown) => parseOrThrow(updateListingSchema, input ?? {});
 export const parsePagination = (input: unknown) => parseOrThrow(paginationSchema, input ?? {});
 export const parseModerationQuery = (input: unknown) => parseOrThrow(moderationQuerySchema, input ?? {});
 export const parseRejection = (input: unknown) => parseOrThrow(rejectListingSchema, input ?? {});
 export const parseModerationNote = (input: unknown) => parseOrThrow(moderationNoteSchema, input ?? {});
+export const parseFeatureListing = (input: unknown) => parseOrThrow(featureListingSchema, input ?? {});

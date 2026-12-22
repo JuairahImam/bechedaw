@@ -10,6 +10,8 @@ export const createAdminListingRouter = (): Router => {
   router.get('/:id', adminListingController.getListing);
   router.patch('/:id/approve', adminListingController.approveListing);
   router.patch('/:id/reject', adminListingController.rejectListing);
+  router.patch('/:id/feature', adminListingController.featureListing);
+  router.delete('/:id', adminListingController.removeListing);
 
   return router;
 };

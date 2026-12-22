@@ -3,6 +3,7 @@ import { withTransaction } from '../lib/transaction.js';
 import { SellerApplicationModel } from '../models/seller-application.model.js';
 import type { SafeUser } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
+import { createNotification } from './notification.service.js';
 import { getUserById, listUsers, updateUser } from './user.service.js';
 
 export const listManagedUsers = async (): Promise<SafeUser[]> => listUsers();
@@ -70,6 +71,16 @@ export const promoteToSeller = async (userId: string, adminId: string): Promise<
         action: 'USER_PROMOTED_TO_SELLER',
         targetType: 'user',
         targetId: userId,
+      },
+      session,
+    );
+    await createNotification(
+      {
+        recipientId: userId,
+        type: 'SELLER_APPLICATION_APPROVED',
+        title: 'Promoted to Verified Seller',
+        message: 'An administrator promoted your account to an approved seller. You can now list products.',
+        link: '/dashboard/seller',
       },
       session,
     );

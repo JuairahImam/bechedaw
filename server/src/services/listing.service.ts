@@ -15,6 +15,7 @@ import {
   type SearchQuery,
 } from '../validation/listing.schemas.js';
 import { recordAudit } from './audit.service.js';
+import { createNotification } from './notification.service.js';
 
 type CreateInput = z.infer<typeof createListingSchema>;
 type UpdateInput = z.infer<typeof updateListingSchema>;
@@ -37,6 +38,8 @@ export interface ListingViewDoc {
   location: unknown;
   status: ListingStatus;
   isAvailable: boolean;
+  isFeatured?: boolean;
+  stockQuantity?: number;
   viewCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -74,6 +77,8 @@ const toView = (doc: ListingViewDoc, includeModeration: boolean) => ({
   location: doc.location,
   status: doc.status,
   isAvailable: doc.isAvailable,
+  isFeatured: doc.isFeatured ?? false,
+  ...(doc.stockQuantity !== undefined ? { stockQuantity: doc.stockQuantity } : {}),
   viewCount: doc.viewCount,
   createdAt: doc.createdAt,
   updatedAt: doc.updatedAt,
@@ -316,6 +321,7 @@ export const listPublicListings = async (query: SearchQuery) => {
   if (query.division) filter['location.division'] = query.division;
   if (query.district) filter['location.district'] = query.district;
   if (query.area) filter['location.area'] = query.area;
+  if (query.featured !== undefined) filter.isFeatured = query.featured;
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), 'i');
     filter.$or = [{ title: pattern }, { description: pattern }];
@@ -476,6 +482,16 @@ export const approveListing = async (id: string, adminId: string, note?: string)
       { actorId: adminId, action: 'LISTING_APPROVED', targetType: 'listing', targetId: id, note },
       session,
     );
+    await createNotification(
+      {
+        recipientId: String(listing.seller),
+        type: 'LISTING_APPROVED',
+        title: 'Listing Approved',
+        message: `Your listing "${listing.title}" is now live on the marketplace.`,
+        link: `/listings/${id}`,
+      },
+      session,
+    );
 
     return toView(updated as unknown as ListingViewDoc, true);
   });
@@ -505,6 +521,92 @@ export const rejectListing = async (id: string, adminId: string, reason: string)
 
     await recordAudit(
       { actorId: adminId, action: 'LISTING_REJECTED', targetType: 'listing', targetId: id, note: reason },
+      session,
+    );
+    await createNotification(
+      {
+        recipientId: String(listing.seller),
+        type: 'LISTING_REJECTED',
+        title: 'Listing Rejected',
+        message: `Your listing "${listing.title}" was rejected: ${reason}`,
+        link: `/dashboard/seller/listings`,
+      },
+      session,
+    );
+
+    return toView(updated as unknown as ListingViewDoc, true);
+  });
+
+export const setListingFeatured = async (id: string, adminId: string, isFeatured: boolean) =>
+  withTransaction(async (session) => {
+    const listing = await ListingModel.findById(id, null, { session }).lean().exec();
+    if (!listing) throw notFound('Listing not found');
+    if (isFeatured && listing.status !== 'APPROVED') {
+      throw conflict('Only approved listings can be featured', 'INVALID_TRANSITION');
+    }
+
+    const updated = await ListingModel.findByIdAndUpdate(
+      id,
+      { $set: { isFeatured } },
+      { returnDocument: 'after', session },
+    )
+      .populate('seller', 'name')
+      .populate('category', 'name slug')
+      .lean()
+      .exec();
+
+    await recordAudit(
+      {
+        actorId: adminId,
+        action: isFeatured ? 'LISTING_FEATURED' : 'LISTING_UNFEATURED',
+        targetType: 'listing',
+        targetId: id,
+      },
+      session,
+    );
+    if (isFeatured) {
+      await createNotification(
+        {
+          recipientId: String(listing.seller),
+          type: 'LISTING_FEATURED',
+          title: 'Listing Featured',
+          message: `Your listing "${listing.title}" is now featured on the homepage.`,
+          link: `/listings/${id}`,
+        },
+        session,
+      );
+    }
+
+    return toView(updated as unknown as ListingViewDoc, true);
+  });
+
+export const adminRemoveListing = async (id: string, adminId: string, reason?: string) =>
+  withTransaction(async (session) => {
+    const listing = await ListingModel.findById(id, null, { session }).lean().exec();
+    if (!listing) throw notFound('Listing not found');
+    if (listing.status === 'ARCHIVED') throw conflict('Listing is already archived', 'ARCHIVED');
+
+    const updated = await ListingModel.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          status: 'ARCHIVED',
+          isAvailable: false,
+          isFeatured: false,
+          moderatedBy: new Types.ObjectId(adminId),
+          moderatedAt: new Date(),
+          ...(reason ? { moderationNote: reason } : {}),
+        },
+      },
+      { returnDocument: 'after', session },
+    )
+      .populate('seller', 'name')
+      .populate('category', 'name slug')
+      .lean()
+      .exec();
+
+    await recordAudit(
+      { actorId: adminId, action: 'LISTING_REMOVED', targetType: 'listing', targetId: id, note: reason },
       session,
     );
 

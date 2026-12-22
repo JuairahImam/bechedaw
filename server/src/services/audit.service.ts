@@ -1,11 +1,11 @@
 import type { ClientSession } from 'mongoose';
 
-import { AuditLogModel } from '../models/audit-log.model.js';
+import { AuditLogModel, type AuditTargetType } from '../models/audit-log.model.js';
 
 export interface AuditInput {
   actorId: string;
   action: string;
-  targetType: 'user' | 'seller_application' | 'listing';
+  targetType: AuditTargetType;
   targetId: string;
   note?: string;
 }

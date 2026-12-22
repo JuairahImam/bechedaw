@@ -20,7 +20,10 @@ type CreateInput = z.infer<typeof createListingSchema>;
 type UpdateInput = z.infer<typeof updateListingSchema>;
 type Pagination = z.infer<typeof paginationSchema>;
 
-interface ListingViewDoc {
+/** Visibility rule shared by public listing discovery and wishlist reads/writes. */
+export const LISTING_PUBLIC_FILTER = { status: 'APPROVED', isAvailable: true } as const;
+
+export interface ListingViewDoc {
   _id: unknown;
   seller: unknown;
   title: string;
@@ -54,6 +57,8 @@ const refView = (value: unknown): { id: string; name?: string; slug?: string } |
   }
   return String(value);
 };
+
+export const toPublicListingView = (doc: ListingViewDoc) => toView(doc, false);
 
 const toView = (doc: ListingViewDoc, includeModeration: boolean) => ({
   id: String(doc._id),
@@ -89,7 +94,7 @@ const paginationOf = (pagination: Pagination, total: number) => ({
   pages: Math.ceil(total / pagination.limit),
 });
 
-const safeProjection = '-moderatedBy -moderatedAt -moderationNote -rejectionReason';
+export const safeProjection = '-moderatedBy -moderatedAt -moderationNote -rejectionReason';
 
 const generateUniqueSlug = async (title: string, session: OptionalSession): Promise<string> => {
   const base =
@@ -284,17 +289,20 @@ const resolveCategoryFilter = async (value: string | undefined): Promise<Types.O
   return new Types.ObjectId(String(category._id));
 };
 
-const searchPaginationOf = (query: SearchQuery, total: number) => ({
-  page: query.page,
-  limit: query.limit,
+export const paginationMeta = (page: number, limit: number, total: number) => ({
+  page,
+  limit,
   total,
-  totalPages: Math.ceil(total / query.limit),
-  hasNextPage: query.page * query.limit < total,
-  hasPreviousPage: query.page > 1,
+  totalPages: Math.ceil(total / limit),
+  hasNextPage: page * limit < total,
+  hasPreviousPage: page > 1,
 });
 
+const searchPaginationOf = (query: SearchQuery, total: number) =>
+  paginationMeta(query.page, query.limit, total);
+
 export const listPublicListings = async (query: SearchQuery) => {
-  const filter: Record<string, unknown> = { status: 'APPROVED', isAvailable: true };
+  const filter: Record<string, unknown> = { ...LISTING_PUBLIC_FILTER };
 
   const category = await resolveCategoryFilter(query.category);
   if (category) filter.category = category;
@@ -332,7 +340,7 @@ export const listPublicListings = async (query: SearchQuery) => {
 
 export const getListingStats = async () => {
   const [result] = await ListingModel.aggregate([
-    { $match: { status: 'APPROVED', isAvailable: true } },
+    { $match: { ...LISTING_PUBLIC_FILTER } },
     {
       $facet: {
         total: [{ $count: 'count' }],
@@ -386,7 +394,7 @@ export const getListingStats = async () => {
 
 export const getPublicListing = async (id: string) => {
   const doc = await ListingModel.findOneAndUpdate(
-    { _id: id, status: 'APPROVED', isAvailable: true },
+    { _id: id, ...LISTING_PUBLIC_FILTER },
     { $inc: { viewCount: 1 } },
     { returnDocument: 'after' },
   )

@@ -20,8 +20,8 @@ export const unauthorized = (message = 'Authentication required'): ApiError =>
 export const forbidden = (message = 'Insufficient permissions', code = 'FORBIDDEN'): ApiError =>
   new ApiError(403, code, message);
 
-export const notFound = (message = 'Resource not found'): ApiError =>
-  new ApiError(404, 'NOT_FOUND', message);
+export const notFound = (message = 'Resource not found', code = 'NOT_FOUND'): ApiError =>
+  new ApiError(404, code, message);
 
 export const conflict = (message: string, code = 'CONFLICT'): ApiError =>
   new ApiError(409, code, message);

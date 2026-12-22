@@ -16,6 +16,7 @@
     "test:search": "bash tests/search.test.sh",
     "test:profile": "bash tests/profile.test.sh",
     "test:categories": "bash tests/categories.test.sh",
+    "test:wishlist": "bash tests/wishlist.test.sh",
     "seed:categories": "tsx src/scripts/seed-categories.ts"
   },
   "engines": {

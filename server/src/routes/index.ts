@@ -7,6 +7,7 @@ import { createHealthRouter } from './health.routes.js';
 import { createListingRouter } from './listing.routes.js';
 import { createMeRouter } from './me.routes.js';
 import { createSellerRouter } from './seller.routes.js';
+import { createWishlistRouter } from './wishlist.routes.js';
 
 /** Single mount point for every route in the application. */
 export const createApiRouter = (): Router => {
@@ -18,6 +19,7 @@ export const createApiRouter = (): Router => {
   router.use('/api/v1/categories', createCategoryRouter());
   router.use('/api/v1/seller', createSellerRouter());
   router.use('/api/v1/listings', createListingRouter());
+  router.use('/api/v1/wishlist', createWishlistRouter());
   router.use('/api/v1/admin', createAdminRouter());
 
   return router;

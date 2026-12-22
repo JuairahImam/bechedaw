@@ -119,8 +119,11 @@ export const getMyApplication = async (userId: string): Promise<ApplicationView 
   return doc ? toView(doc as ApplicationDoc) : null;
 };
 
-export const listApplicationsForAdmin = async (): Promise<AdminApplicationView[]> => {
-  const docs = await SellerApplicationModel.find().sort({ createdAt: -1 }).lean().exec();
+export const listApplicationsForAdmin = async (
+  status?: SellerStatus,
+): Promise<AdminApplicationView[]> => {
+  const filter = status ? { status } : {};
+  const docs = await SellerApplicationModel.find(filter).sort({ createdAt: -1 }).lean().exec();
   return docs.map((doc) => toAdminView(doc as ApplicationDoc));
 };
 

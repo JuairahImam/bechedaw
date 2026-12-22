@@ -103,7 +103,15 @@ export const updateProfile = async (
   return getProfileById(id);
 };
 
-export const listUsers = async (): Promise<SafeUser[]> => {
-  const docs = await UserModel.find().lean().exec();
+export const listUsers = async (filter: { search?: string; role?: Role } = {}): Promise<SafeUser[]> => {
+  const query: Record<string, unknown> = {};
+  if (filter.role) query.role = filter.role;
+  if (filter.search) {
+    const escaped = filter.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(escaped, 'i');
+    query.$or = [{ name: pattern }, { email: pattern }];
+  }
+
+  const docs = await UserModel.find(query).lean().exec();
   return docs.map((doc) => toSafeUser(doc as Partial<UserDocument> & { _id: unknown }));
 };

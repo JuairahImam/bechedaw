@@ -27,6 +27,7 @@ export const createAdminRouter = (): Router => {
   router.patch('/sellers/applications/:id/reject', adminController.rejectApplication);
   router.patch('/sellers/:id/suspend', adminController.suspendSeller);
   router.patch('/sellers/:id/restore', adminController.restoreSeller);
+  router.get('/sellers/:id/overview', adminController.getSellerOverview);
 
   router.get('/users', adminController.listUsers);
   router.get('/users/:id', adminController.getUser);

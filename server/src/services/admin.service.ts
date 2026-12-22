@@ -1,14 +1,79 @@
 import { conflict, forbidden } from '../lib/http-error.js';
 import { withTransaction } from '../lib/transaction.js';
+import { ListingModel } from '../models/listing.model.js';
+import { OrderModel } from '../models/order.model.js';
 import { SellerApplicationModel } from '../models/seller-application.model.js';
-import type { SafeUser } from '../types/domain.js';
+import type { Role, SafeUser } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
 import { createNotification } from './notification.service.js';
 import { getUserById, listUsers, updateUser } from './user.service.js';
 
-export const listManagedUsers = async (): Promise<SafeUser[]> => listUsers();
+export const listManagedUsers = async (filter: { search?: string; role?: Role } = {}): Promise<SafeUser[]> =>
+  listUsers(filter);
 
 export const getManagedUser = async (userId: string): Promise<SafeUser> => getUserById(userId);
+
+export const getManagedUserOrders = async (userId: string) => {
+  await getUserById(userId);
+  const docs = await OrderModel.find({ buyer: userId })
+    .populate('seller', 'name businessName')
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .lean()
+    .exec();
+  return docs.map((o) => ({
+    id: String(o._id),
+    orderNumber: o.orderNumber,
+    seller: o.seller,
+    totalAmount: o.totalAmount,
+    status: o.status,
+    paymentStatus: o.paymentStatus ?? 'PENDING',
+    createdAt: o.createdAt,
+  }));
+};
+
+export const getSellerOverviewForAdmin = async (sellerId: string) => {
+  const seller = await getUserById(sellerId);
+  const [listings, sales] = await Promise.all([
+    ListingModel.find({ seller: sellerId })
+      .populate('category', 'name slug')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean()
+      .exec(),
+    OrderModel.find({ seller: sellerId })
+      .populate('buyer', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean()
+      .exec(),
+  ]);
+
+  return {
+    seller,
+    listings: listings.map((l) => ({
+      id: String(l._id),
+      title: l.title,
+      slug: l.slug,
+      price: l.price,
+      status: l.status,
+      isAvailable: l.isAvailable,
+      isFeatured: l.isFeatured ?? false,
+      viewCount: l.viewCount,
+      category: l.category,
+      createdAt: l.createdAt,
+    })),
+    sales: sales.map((o) => ({
+      id: String(o._id),
+      orderNumber: o.orderNumber,
+      buyer: o.buyer,
+      totalAmount: o.totalAmount,
+      status: o.status,
+      paymentStatus: o.paymentStatus ?? 'PENDING',
+      createdAt: o.createdAt,
+    })),
+  };
+};
 
 export const banUser = async (
   userId: string,

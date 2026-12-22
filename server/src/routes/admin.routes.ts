@@ -5,6 +5,7 @@ import { authenticateJWT, authorize, rejectBannedUser } from '../middlewares/aut
 import { createAdminCategoryRouter } from './admin-category.routes.js';
 import { createAdminListingRouter } from './admin-listing.routes.js';
 import { createAdminOrderRouter } from './admin-order.routes.js';
+import { createAdminTransactionRouter } from './admin-payment.routes.js';
 
 export const createAdminRouter = (): Router => {
   const router = Router();
@@ -14,6 +15,7 @@ export const createAdminRouter = (): Router => {
   router.use('/categories', createAdminCategoryRouter());
   router.use('/listings', createAdminListingRouter());
   router.use('/orders', createAdminOrderRouter());
+  router.use('/transactions', createAdminTransactionRouter());
 
   router.get('/sellers/applications', adminController.listApplications);
   router.get('/sellers/applications/:id', adminController.getApplication);

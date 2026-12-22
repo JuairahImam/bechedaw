@@ -25,7 +25,11 @@ export const createApp = (auth: Auth): Application => {
   // Better Auth consumes the raw request stream: mount before express.json().
   mountAuthHandler(app, auth);
 
-  app.use(express.json());
+  // Stripe webhook requires the raw JSON buffer for HMAC signature verification.
+  app.use('/api/v1/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
+
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
   app.get('/', (_req, res) => {
     res.json({

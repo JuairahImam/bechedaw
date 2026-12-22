@@ -11,6 +11,14 @@ import { createApiRouter } from './routes/index.js';
 /** Builds a fresh Express app, keeping the listen() concern in server.ts. */
 export const createApp = (auth: Auth): Application => {
   const app = express();
+  app.set('trust proxy', 1);
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
 
   // Explicit allow-list only — never a wildcard origin together with credentials.
   app.use(

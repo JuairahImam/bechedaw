@@ -6,9 +6,11 @@ import {
   rejectBannedUser,
   requireApprovedSeller,
 } from '../middlewares/authorize.js';
+import { createRateLimiter } from '../middlewares/rate-limit.js';
 
 export const createPaymentRouter = (): Router => {
   const router = Router();
+  const initiateLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
 
   // Provider callbacks/webhooks (verified cryptographically or via provider validation API).
   router.post('/stripe/webhook', paymentController.stripeWebhook);
@@ -17,7 +19,7 @@ export const createPaymentRouter = (): Router => {
   // Authenticated buyer/seller endpoints.
   router.use(authenticateJWT, rejectBannedUser);
 
-  router.post('/initiate', paymentController.initiatePayment);
+  router.post('/initiate', initiateLimiter, paymentController.initiatePayment);
   router.post('/stripe/verify', paymentController.verifyStripeSession);
   router.get('/my', paymentController.listMyPayments);
   router.get('/seller', requireApprovedSeller, paymentController.listSellerPayments);

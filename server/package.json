@@ -21,6 +21,7 @@
     "test:payments": "bash tests/payments.test.sh",
     "test:reviews": "bash tests/reviews.test.sh",
     "test:analytics": "bash tests/analytics.test.sh",
+    "test:assistant": "bash tests/assistant.test.sh",
     "seed:categories": "tsx src/scripts/seed-categories.ts"
   },
   "engines": {

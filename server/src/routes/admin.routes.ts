@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import * as adminController from '../controllers/admin.controller.js';
+import * as analyticsController from '../controllers/analytics.controller.js';
 import { authenticateJWT, authorize, rejectBannedUser } from '../middlewares/authorize.js';
 import { createAdminCategoryRouter } from './admin-category.routes.js';
 import { createAdminListingRouter } from './admin-listing.routes.js';
@@ -18,6 +19,7 @@ export const createAdminRouter = (): Router => {
   router.use('/orders', createAdminOrderRouter());
   router.use('/transactions', createAdminTransactionRouter());
   router.use('/reviews', createAdminReviewRouter());
+  router.get('/analytics', analyticsController.getAdminAnalytics);
 
   router.get('/sellers/applications', adminController.listApplications);
   router.get('/sellers/applications/:id', adminController.getApplication);

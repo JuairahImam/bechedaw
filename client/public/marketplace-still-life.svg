@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 470" fill="none">
+  <defs>
+    <linearGradient id="wall" x2=".8" y2="1"><stop stop-color="#e7efda"/><stop offset="1" stop-color="#c4d9b4"/></linearGradient>
+    <linearGradient id="seat" x2=".8" y2="1"><stop stop-color="#e2ab62"/><stop offset=".55" stop-color="#bc7435"/><stop offset="1" stop-color="#8e4e24"/></linearGradient>
+    <linearGradient id="wood" x2="1" y2=".6"><stop stop-color="#a66435"/><stop offset=".5" stop-color="#774125"/><stop offset="1" stop-color="#4b2c1d"/></linearGradient>
+    <linearGradient id="metal" x2="1" y2="1"><stop stop-color="#f5dc9d"/><stop offset=".5" stop-color="#b58a48"/><stop offset="1" stop-color="#74552b"/></linearGradient>
+    <linearGradient id="camera" x2="0" y2="1"><stop stop-color="#51594e"/><stop offset="1" stop-color="#222b25"/></linearGradient>
+    <linearGradient id="pot" x2="1" y2=".2"><stop stop-color="#a8583c"/><stop offset=".45" stop-color="#d68a62"/><stop offset="1" stop-color="#a65436"/></linearGradient>
+    <pattern id="weave" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 1h5M1 0v5" stroke="#fff" stroke-opacity=".13" stroke-width=".7"/></pattern>
+    <filter id="blur"><feGaussianBlur stdDeviation="10"/></filter>
+    <clipPath id="frame"><rect width="680" height="470" rx="32"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#wall)" d="M0 0h680v470H0z"/>
+    <path d="M0 309h680v161H0z" fill="#afc69e"/>
+    <path d="M0 308h680v5H0z" fill="#9db48b"/>
+    <path d="M-40 54 207 0h116L-5 242z" fill="#f5f6dc" opacity=".55"/>
+    <path d="m0 271 383-271h66L0 314z" fill="#f7f6df" opacity=".26"/>
+    <path d="M0 397 680 357M0 448l680-53M151 313 80 470M362 313l-12 157M561 313l49 157" stroke="#8ca77a" stroke-opacity=".38" stroke-width="2"/>
+    <ellipse cx="350" cy="400" rx="280" ry="22" fill="#536a43" opacity=".28" filter="url(#blur)"/>
+    <!-- standing lamp -->
+    <ellipse cx="554" cy="357" rx="44" ry="9" fill="#65764e" opacity=".4"/>
+    <path d="M517 351q37-12 74 0v5q-37 13-74 0z" fill="url(#metal)"/>
+    <path d="M551 113h6v241h-6z" fill="url(#metal)"/>
+    <path d="M520 84q34-11 68 0l20 55q-54 14-108 0z" fill="#e9d6a3"/>
+    <path d="M520 84q34-11 68 0l20 55q-54 14-108 0z" fill="url(#weave)"/>
+    <ellipse cx="554" cy="139" rx="54" ry="7" fill="#ae945f"/>
+    <ellipse cx="554" cy="84" rx="34" ry="5" fill="#f6e7b9"/>
+    <!-- lounge chair legs and frame -->
+    <path d="m205 302 21 4-23 94-13 1zM409 300l18-2 23 92-13 3zM270 323l15 1-12 65-10 2z" fill="url(#wood)"/>
+    <path d="m180 199 14-3 34 116-13 5zM385 180l15-1 23 122-13 5z" fill="url(#wood)"/>
+    <path d="M187 161q-3-22 21-28l140-25q24-4 31 18l26 102-184 34z" fill="url(#seat)"/>
+    <path d="M187 161q-3-22 21-28l140-25q24-4 31 18l26 102-184 34z" fill="url(#weave)"/>
+    <path d="M211 144q-11 3-9 16l23 85 161-28-22-84q-4-15-18-13z" stroke="#935322" stroke-opacity=".55" stroke-width="2"/>
+    <path d="m222 248 170-33q19-2 31 9l38 38-195 42-49-37q-12-11 5-19z" fill="url(#seat)"/>
+    <path d="m222 248 170-33q19-2 31 9l38 38-195 42-49-37q-12-11 5-19z" fill="url(#weave)"/>
+    <path d="m266 304 195-42v16q-3 8-15 11l-177 39-48-42-4-19z" fill="#935124"/>
+    <path d="m218 290 49 35 181-39v13l-184 41-48-37z" fill="url(#wood)"/>
+    <path d="M176 211q-3-9 5-13l48-9 7 8-43 13 28 89-12 5zM390 191l55 21 11 71-11 3-13-65-48-20z" fill="url(#wood)"/>
+    <!-- side table -->
+    <path d="m74 310 11 2-8 73-9 1zM154 311l10-2 11 69-9 2zM115 318l9 1-1 54-8 1z" fill="url(#wood)"/>
+    <ellipse cx="119" cy="308" rx="57" ry="16" fill="#6c3e24"/>
+    <ellipse cx="119" cy="302" rx="57" ry="15" fill="#ad7041"/>
+    <ellipse cx="119" cy="301" rx="48" ry="11" stroke="#d29963" stroke-opacity=".6"/>
+    <!-- vintage camera -->
+    <path d="M84 263q0-5 6-6l56-2q7 0 8 6l4 34-72 6z" fill="url(#camera)"/>
+    <path d="m86 263 65-5 2 10-65 6z" fill="#9aa092"/>
+    <path d="m105 259 5-8 19-1 7 8z" fill="#697267"/>
+    <ellipse cx="121" cy="279" rx="16" ry="17" fill="#151e19"/>
+    <ellipse cx="121" cy="279" rx="12" ry="13" fill="#677667"/>
+    <ellipse cx="121" cy="279" rx="9" ry="10" fill="#263d36"/>
+    <ellipse cx="118" cy="275" rx="3" ry="4" fill="#87aaa0" opacity=".8"/>
+    <!-- plant and terracotta pot -->
+    <ellipse cx="607" cy="398" rx="38" ry="8" fill="#526943" opacity=".35"/>
+    <path d="M580 353h54l-8 40q-18 10-38 0z" fill="url(#pot)"/>
+    <ellipse cx="607" cy="353" rx="27" ry="7" fill="#7f4734"/>
+    <path d="M582 358q25 8 51 0" stroke="#e7a581" stroke-width="3"/>
+    <g stroke="#46663a" stroke-width="3" stroke-linecap="round">
+      <path d="M607 357q-1-53-21-91M607 356q8-67 35-97M607 356q-14-31-39-49M609 356q13-37 44-54M607 355q-5-65 3-103"/>
+    </g>
+    <g fill="#60874d">
+      <path d="M587 283q-23-8-24-29 24 2 28 26zM590 295q-4-24 13-34 7 20-13 34zM632 280q-4-24 16-36 9 19-16 36zM624 299q17-20 34-14-6 19-34 19zM579 320q-25 0-32-19 23-5 32 19zM628 327q13-22 33-19-3 18-33 24zM609 275q-13-18 0-35 15 12 0 35z"/>
+    </g>
+    <g fill="#789c59"><path d="M601 318q-20-9-22-29 20 4 22 29zM615 310q-4-22 13-36 9 19-13 36z"/></g>
+    <!-- stacked books -->
+    <ellipse cx="330" cy="418" rx="72" ry="9" fill="#657b50" opacity=".32"/>
+    <path d="m270 399 101-11 22 11-103 15z" fill="#476e55"/>
+    <path d="m290 414 103-15v12l-103 15z" fill="#e5d8ad"/>
+    <path d="m270 399 20 15v12l-20-15z" fill="#36563f"/>
+    <path d="m282 384 84-10 20 9-86 12z" fill="#b7633c"/>
+    <path d="m300 395 86-12v11l-86 13z" fill="#f1dfb7"/>
+    <path d="m282 384 18 11v12l-18-12z" fill="#934b2d"/>
+  </g>
+</svg>

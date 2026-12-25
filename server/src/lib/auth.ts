@@ -178,12 +178,16 @@ export const createAuth = () => {
       // are reflected immediately instead of staying stale in a signed cookie.
       cookieCache: { enabled: false },
     },
-    defaultCookieAttributes: {
-      httpOnly: true,
-      secure: env.nodeEnv === 'production',
-      sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
+    advanced: {
+      // The deployed client and API live on different Vercel subdomains, so
+      // production cookies must be SameSite=None; Secure for cross-site use.
+      defaultCookieAttributes: {
+        httpOnly: true,
+        secure: env.nodeEnv === 'production',
+        sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      },
     },
     plugins: [
       jwt({

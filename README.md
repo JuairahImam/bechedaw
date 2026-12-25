@@ -6,9 +6,8 @@ Bechedaw is a full-stack monorepo. The `server/` workspace implements the comple
 marketplace REST API (auth, listings, search, orders, payments, reviews, analytics,
 notifications, AI assistant and admin moderation). The `client/` workspace is a
 Next.js App Router frontend whose Better Auth client and shared API helper are
-wired to the live backend; the home page renders a live API connection check.
-The marketplace screens (catalog, auth pages, seller/admin dashboards, cart and
-checkout) are the next frontend phase.
+wired to the backend. It includes the marketplace, authentication, buyer and
+seller workflows, admin dashboards, checkout and the shopping assistant.
 
 ## Live deployment
 
@@ -21,9 +20,8 @@ checkout) are the next frontend phase.
 
 > Both workspaces are deployed on Vercel. The backend runs in production mode
 > with seeded categories and the demo accounts below; its `CLIENT_URL` and
-> `TRUSTED_ORIGINS` allow the deployed frontend origin. The frontend currently
-> renders the landing page with a live API connection check; the marketplace
-> screens are still to be built.
+> `TRUSTED_ORIGINS` allow the deployed frontend origin. The live catalog
+> includes five labeled demonstration listings.
 
 ## Demo credentials
 
@@ -111,9 +109,9 @@ dependency versions.
 
 ```text
 bechedaw/
-├── client/                          # Next.js App Router scaffold (Vercel)
+├── client/                          # Next.js App Router frontend (Vercel)
 │   ├── src/
-│   │   ├── app/                     # Landing page, layout and global styles
+│   │   ├── app/                     # Marketplace routes, layouts and global styles
 │   │   └── lib/auth-client.ts       # Better Auth browser client + JWT plugin
 │   ├── .env.example
 │   └── package.json
@@ -625,9 +623,7 @@ linked so the configured Root Directory (`client`) resolves correctly.
 
 ### Production checklist
 
-- Frontend: the landing page and live API connection check are deployed; build
-  the marketplace UI (auth screens, listings/search, wishlist, seller/admin
-  dashboards, cart/checkout, assistant) and keep `NEXT_PUBLIC_API_URL` pointed
+- Frontend: keep `NEXT_PUBLIC_API_URL` pointed
   at the live API.
 - Keep `BETTER_AUTH_URL` set to the live API URL and `CLIENT_URL` /
   `TRUSTED_ORIGINS` set to the deployed frontend origin(s) plus
@@ -673,3 +669,21 @@ Server: `Service → Controller → Route → Central Route Integration → Buil
 Conventional Commits only. Never force-push or commit secrets. Existing
 uncommitted `.gitignore` additions (`.vercel`, `.env*.local`) keep local Vercel
 link metadata out of git.
+
+### Verification and private documents
+
+Run `npm --prefix server run test:workflow` with `mongod` on PATH or set
+`MONGOD_BIN` to its executable. The test starts a temporary replica set and
+uses a test-only Stripe mock. It does not contact payment providers.
+
+New seller document uploads are encrypted in MongoDB and downloaded through
+an admin-only endpoint. The encryption key is derived from
+`BETTER_AUTH_SECRET`. Plan re-encryption before rotating that secret, and
+define a retention policy for identity documents. Legacy external document
+links retain their original access settings.
+
+Configure sandbox provider credentials and webhook secrets before testing
+real checkout and refunds. A gateway timeout or uncertain refund can require
+manual provider reconciliation. Check the provider record before attempting
+another payment or refund. Gemini and image upload providers also require
+their respective server environment variables.

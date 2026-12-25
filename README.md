@@ -5,22 +5,25 @@ A community-based buy-and-sell marketplace for pre-owned products in Bangladesh.
 Bechedaw is a full-stack monorepo. The `server/` workspace implements the complete
 marketplace REST API (auth, listings, search, orders, payments, reviews, analytics,
 notifications, AI assistant and admin moderation). The `client/` workspace is a
-Next.js App Router scaffold wired with the Better Auth browser client.
+Next.js App Router frontend whose Better Auth client and shared API helper are
+wired to the live backend; the home page renders a live API connection check.
+The marketplace screens (catalog, auth pages, seller/admin dashboards, cart and
+checkout) are the next frontend phase.
 
 ## Live deployment
 
 | Service | URL |
 | --- | --- |
-| Frontend (Next.js on Vercel) | `<TODO: deploy client/ to Vercel and add the URL>` |
+| Frontend (Next.js on Vercel) | https://bechedaw-client-puce.vercel.app |
 | Backend API (Express serverless on Vercel) | https://server-one-weld-92.vercel.app |
 | Health check | https://server-one-weld-92.vercel.app/health |
 | Readiness check | https://server-one-weld-92.vercel.app/health/ready |
 
-> The backend API is live on Vercel (production) with the demo accounts below
-> and seeded categories. The frontend workspace is still the Next.js scaffold;
-> once it is deployed, update the frontend URL and set `CLIENT_URL` /
-> `TRUSTED_ORIGINS` on the Vercel server project to the deployed frontend URL,
-> then redeploy.
+> Both workspaces are deployed on Vercel. The backend runs in production mode
+> with seeded categories and the demo accounts below; its `CLIENT_URL` and
+> `TRUSTED_ORIGINS` allow the deployed frontend origin. The frontend currently
+> renders the landing page with a live API connection check; the marketplace
+> screens are still to be built.
 
 ## Demo credentials
 
@@ -599,18 +602,37 @@ For Stripe, configure the webhook endpoint at
 
 ### Frontend (Vercel)
 
-Deploy `client/` as a Next.js project with `NEXT_PUBLIC_API_URL` set to the
-deployed API URL. Ensure the API's `CLIENT_URL`/`TRUSTED_ORIGINS` include the
-deployed frontend origin (no wildcard with credentials) and both use HTTPS so
-the `SameSite=None; Secure` auth cookies work cross-site.
+The Next.js client is deployed at
+https://bechedaw-client-puce.vercel.app (Vercel project `bechedaw-client`, Root
+Directory `client`, production branch `main`). Its build-time environment
+variable is:
+
+- `NEXT_PUBLIC_API_URL=https://server-one-weld-92.vercel.app`
+
+`client/src/lib/api.ts` builds REST requests against this URL (sending
+credentials and surfacing `{ error: { code, message } }`), and
+`client/src/lib/auth-client.ts` points the Better Auth browser client at the
+same URL. The API allows the frontend origin through `CLIENT_URL` /
+`TRUSTED_ORIGINS` (no wildcard with credentials) and both use HTTPS so the
+`SameSite=None; Secure` auth cookies work cross-site.
+
+For local development copy `client/.env.example` to `client/.env.local` and use
+`NEXT_PUBLIC_API_URL=http://localhost:4000` with the local server (already in
+the API's default trusted origins), or the live API URL. Pushes to `main` deploy
+the client through the connected Vercel project; when deploying manually with
+the Vercel CLI, run from the repository root with the `bechedaw-client` project
+linked so the configured Root Directory (`client`) resolves correctly.
 
 ### Production checklist
 
-- Deploy `client/` and update the frontend URL placeholder in this README.
-- Set `BETTER_AUTH_URL`/`CLIENT_URL`/`TRUSTED_ORIGINS` to deployed HTTPS URLs.
-  The Vercel server project currently uses the live API URL as `BETTER_AUTH_URL`
-  and `NODE_ENV=production`; set `CLIENT_URL`/`TRUSTED_ORIGINS` when the
-  frontend URL exists.
+- Frontend: the landing page and live API connection check are deployed; build
+  the marketplace UI (auth screens, listings/search, wishlist, seller/admin
+  dashboards, cart/checkout, assistant) and keep `NEXT_PUBLIC_API_URL` pointed
+  at the live API.
+- Keep `BETTER_AUTH_URL` set to the live API URL and `CLIENT_URL` /
+  `TRUSTED_ORIGINS` set to the deployed frontend origin(s) plus
+  `http://localhost:3000` for local dev; redeploy the server after any origin
+  change.
 - Keep the Vercel server project's Framework Preset as **Other** (not Express)
   so Vercel builds only the custom `api/index.mjs` function; the empty
   `server/public/` placeholder satisfies Vercel's static output check. The

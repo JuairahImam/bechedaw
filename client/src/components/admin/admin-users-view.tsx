@@ -133,6 +133,7 @@ export function AdminUsersView() {
   );
 
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [verifyTarget, setVerifyTarget] = useState<SafeUser | null>(null);
   const [banTarget, setBanTarget] = useState<SafeUser | null>(null);
   const [banReason, setBanReason] = useState('');
   const [promoteTarget, setPromoteTarget] = useState<SafeUser | null>(null);
@@ -279,6 +280,11 @@ export function AdminUsersView() {
                           <Button variant="ghost" size="sm" onClick={() => setDetailId(user.id)}>
                             <Eye className="size-3.5" /> View
                           </Button>
+                          {!isSelf && user.role !== 'ADMIN' && !user.isBanned && (
+                            <Button variant="outline" size="sm" onClick={() => setVerifyTarget(user)}>
+                              <ShieldCheck className="size-3.5" /> {user.isVerified ? 'Revoke verification' : 'Verify account'}
+                            </Button>
+                          )}
                           {!isSelf && user.role !== 'ADMIN' ? (
                             user.role !== 'SELLER' && user.sellerStatus !== 'APPROVED' && !user.isBanned ? (
                               <Button
@@ -349,7 +355,12 @@ export function AdminUsersView() {
                     <Button variant="ghost" size="sm" onClick={() => setDetailId(user.id)}>
                       <Eye className="size-3.5" /> View
                     </Button>
-                    {!isSelf && user.role !== 'SELLER' && user.sellerStatus !== 'APPROVED' && !user.isBanned ? (
+                    {!isSelf && user.role !== 'ADMIN' && !user.isBanned && (
+                      <Button variant="outline" size="sm" onClick={() => setVerifyTarget(user)}>
+                        <ShieldCheck className="size-3.5" /> {user.isVerified ? 'Revoke verification' : 'Verify account'}
+                      </Button>
+                    )}
+                    {!isSelf && user.role !== 'SELLER'  && user.sellerStatus !== 'APPROVED' && !user.isBanned ? (
                       <Button variant="outline" size="sm" onClick={() => setPromoteTarget(user)}>
                         <Store className="size-3.5" /> Make seller
                       </Button>
@@ -397,6 +408,20 @@ export function AdminUsersView() {
           />
         </>
       )}
+
+      <Modal open={Boolean(verifyTarget)} onClose={() => setVerifyTarget(null)}
+        title={verifyTarget?.isVerified ? 'Revoke verification?' : 'Verify this account?'}
+        footer={<>
+          <Button variant="ghost" disabled={busy} onClick={() => setVerifyTarget(null)}>Cancel</Button>
+          <Button loading={busy} onClick={() => {
+            if (!verifyTarget) return;
+            const action = verifyTarget.isVerified ? 'revoke-verification' : 'verify';
+            void runAction(`/api/v1/admin/users/${verifyTarget.id}/${action}`, undefined,
+              'Account verification updated.', () => setVerifyTarget(null));
+          }}>Confirm</Button>
+        </>}>
+        <p className="text-sm text-slate-600">Confirm the account review for {verifyTarget?.email}. This action is recorded in the audit log.</p>
+      </Modal>
 
       <UserDetailModal userId={detailId} onClose={() => setDetailId(null)} />
 

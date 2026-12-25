@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
+@theme {
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-400: #4ade80;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #16a34a;
+  --color-brand-700: #15803d;
+  --color-brand-800: #166534;
+  --color-brand-900: #14532d;
+  --color-brand-950: #052e16;
+
+  --color-leaf-50: #f3faf3;
+  --color-leaf-100: #e3f4e4;
+  --color-leaf-200: #c8e8cb;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --shadow-soft: 0 1px 2px rgb(20 83 45 / 0.05), 0 8px 24px -12px rgb(20 83 45 / 0.18);
+  --shadow-lift: 0 10px 30px -12px rgb(22 101 52 / 0.28);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f5faf5;
+  --foreground: #10251a;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background-color: #bbf7d0;
+  color: #052e16;
+}
+
+@layer components {
+  .surface {
+    @apply rounded-2xl border border-brand-100 bg-white shadow-soft;
+  }
+
+  .input-base {
+    @apply w-full rounded-xl border border-brand-200 bg-white px-3.5 py-2.5 text-sm text-brand-950 placeholder:text-slate-400 shadow-inner outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-200 disabled:cursor-not-allowed disabled:bg-brand-50/60 disabled:text-slate-400;
+  }
+
+  .page-wrap {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .link-green {
+    @apply text-brand-700 underline decoration-brand-300 underline-offset-4 transition hover:text-brand-900 hover:decoration-brand-600;
+  }
 }

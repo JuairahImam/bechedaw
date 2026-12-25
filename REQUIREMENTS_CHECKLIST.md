@@ -24,19 +24,19 @@ Client and server are deployed on Vercel. The public catalog contains five appro
 - [x] MongoDB credentials and provider keys are read from server environment variables.
 - [ ] **Verify** Production secrets are configured correctly and rotated if exposed.
 - [x] Created 28 separately scoped client feature commits covering the completed UI and deployment setup. The later account-verification change is also committed.
-- [ ] **Verify** At least 12 meaningful server commits. Git history has 23 commits touching server, including shared and housekeeping commits. Most have descriptive feature messages, but the evaluator determines meaningfulness.
+- [ ] **Verify** Server history has 27 commits touching server, including shared and housekeeping commits. Recent scoped commits cover documents, moderation, payments and tests. Meaningfulness remains subject to evaluation.
 - [x] Custom visual identity, consistent palette, typography and component styles are present.
 - [ ] **Verify** Recruiter-facing design quality, contrast and originality across screen sizes with a visual review.
 - [x] Marketplace design is independently implemented.
 - [x] Live frontend routes /about, /contact, /listings, /sign-in, /dashboard and /assistant returned HTTP 200 after deployment.
 - [x] Live API /health and /health/ready returned HTTP 200; readiness reported the database connected.
 - [x] Live public categories and listings endpoints returned HTTP 200.
-- [x] Five labeled demo listings were created and approved using the documented demo accounts. The live catalog and detail page were inspected in the browser.
+- [x] Five labeled demo listings were created and approved using the documented demo accounts. Three were featured. The live catalog and detail page were inspected in the browser.
 - [x] Live API returned the expected allowed origin and credentialed CORS headers for the documented frontend origin.
 - [ ] **Verify** Browser sign-in, session cookies and authorization across deployed origins for all roles.
 - [ ] **Verify** Refresh private and dynamic routes while signed in on the deployed build.
 - [ ] **Verify** Production payment callbacks, webhook delivery, provider configuration and real checkout.
-- [ ] **Verify** Public route HTTP checks passed and the mobile catalog and detail page rendered. Full browser console coverage remains unverified.
+- [ ] **Verify** Public route HTTP checks passed and the mobile catalog and detail page rendered. One readiness request returned 503; subsequent readiness and catalog checks returned 200. Full browser console coverage remains unverified.
 
 ## 2. Data design · PDF pages 4–5
 
@@ -129,7 +129,7 @@ The server uses its own uppercase enums, reference names and integer paisa amoun
 - [x] Dynamic testimonials when available.
 - [x] Seller call to action section.
 - [x] Motion animation, reduced-motion handling, smooth scroll and hover feedback.
-- [x] The live catalog contains five demo listings. Featured and testimonial sections still require qualifying data to verify.
+- [x] The live catalog contains five demo listings, three of which are featured. Testimonials still require eligible reviews.
 
 ## 7. Buyer dashboard · PDF pages 8–9
 

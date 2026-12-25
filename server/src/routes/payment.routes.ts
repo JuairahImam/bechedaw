@@ -1,5 +1,6 @@
 import { Router } from 'express';
 
+import { getPaymentGateways } from '../services/payment.service.js';
 import * as paymentController from '../controllers/payment.controller.js';
 import {
   authenticateJWT,
@@ -11,6 +12,11 @@ import { createRateLimiter } from '../middlewares/rate-limit.js';
 export const createPaymentRouter = (): Router => {
   const router = Router();
   const initiateLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
+
+  router.get('/gateways', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: { gateways: getPaymentGateways() } });
+  });
 
   // Provider callbacks/webhooks (verified cryptographically or via provider validation API).
   router.post('/stripe/webhook', paymentController.stripeWebhook);

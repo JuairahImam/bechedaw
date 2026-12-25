@@ -26,6 +26,7 @@ import { Modal } from '@/components/ui/modal';
 import { StarRating } from '@/components/ui/star-rating';
 import { apiFetch } from '@/lib/api';
 import { formatBdt, formatDateTime, errorMessage, refId, refName } from '@/lib/format';
+import { usePaymentGateways } from '@/lib/payment-gateways';
 import { useApiData } from '@/lib/hooks';
 import type {
   Order,
@@ -163,6 +164,7 @@ function OrderDetailContent() {
   const [acting, setActing] = useState(false);
   const [payProvider, setPayProvider] = useState<PaymentProvider>('STRIPE');
   const [paying, setPaying] = useState(false);
+  const gatewayState = usePaymentGateways(payProvider);
   const [payError, setPayError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -220,6 +222,7 @@ function OrderDetailContent() {
   };
 
   const initiatePayment = async () => {
+    if (!gatewayState.selected) return;
     setPaying(true);
     setPayError(null);
     try {
@@ -228,7 +231,7 @@ function OrderDetailContent() {
         data: { payment: Payment; checkoutUrl: string; sessionId: string };
       }>('/api/v1/payments/initiate', {
         method: 'POST',
-        body: JSON.stringify({ orderId: order.id, provider: payProvider }),
+        body: JSON.stringify({ orderId: order.id, provider: gatewayState.selected }),
       });
       if (res.data.checkoutUrl) {
         window.location.assign(res.data.checkoutUrl);
@@ -420,7 +423,7 @@ function OrderDetailContent() {
                       <label
                         key={provider}
                         className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                          payProvider === provider
+                          gatewayState.selected === provider
                             ? 'border-brand-500 bg-white text-brand-900 ring-2 ring-brand-200'
                             : 'border-brand-100 bg-white text-slate-600 hover:border-brand-300'
                         }`}
@@ -429,14 +432,21 @@ function OrderDetailContent() {
                           type="radio"
                           name="pay-provider"
                           value={provider}
-                          checked={payProvider === provider}
+                          disabled={!gatewayState.gateways?.[provider].configured}
+                          checked={gatewayState.selected === provider}
                           onChange={() => setPayProvider(provider)}
                           className="size-4 accent-brand-600"
                         />
                         {provider === 'STRIPE' ? 'Stripe (cards)' : 'SSLCommerz (local methods)'}
+                        {gatewayState.gateways && !gatewayState.gateways[provider].configured && <span className="text-xs text-slate-500">Unavailable</span>}
                       </label>
                     ))}
                   </div>
+                  {gatewayState.loading ? <p className="mt-3 text-sm text-slate-600">Checking payment availability…</p> :
+                    !gatewayState.selected ? <Alert tone="warning" className="mt-3">
+                      Online payments are currently unavailable. Your order remains saved.
+                      <button type="button" className="ml-2 underline" onClick={gatewayState.reload}>Retry</button>
+                    </Alert> : null}
                   {payError ? (
                     <Alert tone="error" className="mt-3">
                       {payError}
@@ -448,7 +458,7 @@ function OrderDetailContent() {
                       ) : null}
                     </Alert>
                   ) : null}
-                  <Button className="mt-3" loading={paying} onClick={() => void initiatePayment()}>
+                  <Button className="mt-3" loading={paying} disabled={!gatewayState.selected} onClick={() => void initiatePayment()}>
                     Pay {formatBdt(order.totalAmount)} securely
                   </Button>
                 </div>

@@ -113,6 +113,11 @@ try {
   const order=check('create order',await request('/api/v1/orders',{method:'POST',token:buyer,body:{items:[{listingId:listing.id,quantity:1}],deliveryAddress:{recipient:'Buyer Test',phone:'01700000000',address:'Test address',division:'Dhaka'}}}),201).data.order;
   const buyerId = typeof order.buyer === 'string' ? order.buyer : order.buyer.id;
   check('admin verifies buyer',await request('/api/v1/admin/users/'+buyerId+'/verify',{method:'PATCH',token:admin}));
+  const availability = check('gateway availability', await request('/api/v1/payments/gateways')).data.gateways;
+  if (!availability.STRIPE.configured || availability.SSLCOMMERZ.configured) throw new Error('Unexpected gateway availability');
+  const unavailable = await request('/api/v1/payments/initiate',{method:'POST',token:buyer,body:{orderId:order.id,provider:'SSLCOMMERZ'}});
+  check('unconfigured gateway rejected',unavailable,503);
+  if (unavailable.data.error.code !== 'PAYMENT_GATEWAY_NOT_CONFIGURED') throw new Error('Unexpected gateway error');
   const payment = check('initiate mock Stripe',await request('/api/v1/payments/initiate',{method:'POST',token:buyer,body:{orderId:order.id,provider:'STRIPE'}}),201).data;
   const repeat = check('reuse checkout',await request('/api/v1/payments/initiate',{method:'POST',token:buyer,body:{orderId:order.id,provider:'STRIPE'}}),201).data;
   if (payment.sessionId !== repeat.sessionId) throw new Error('Checkout session duplicated');

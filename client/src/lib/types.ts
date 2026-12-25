@@ -206,6 +206,11 @@ export interface Order {
   updatedAt: string;
 }
 
+export type PaymentGateways = Record<PaymentProvider, {
+  configured: boolean;
+  mode: 'sandbox' | 'live' | 'unknown';
+}>;
+
 export interface Payment {
   id: string;
   order: Ref;

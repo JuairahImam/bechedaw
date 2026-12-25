@@ -18,10 +18,14 @@ export const errorHandler = (
     console.error('[Unhandled error]', err);
   }
 
+  const safePaymentErrors = new Set(['PAYMENT_GATEWAY_NOT_CONFIGURED', 'PAYMENT_RECONCILIATION_REQUIRED']);
+  const publicMessage = !isProduction || statusCode < 500 || safePaymentErrors.has(err.code ?? '')
+    ? err.message : 'Internal server error';
+
   res.status(statusCode).json({
     success: false,
     error: {
-      message: isProduction && statusCode >= 500 ? 'Internal server error' : err.message,
+      message: publicMessage,
       ...(err.code ? { code: err.code } : {}),
       ...(!isProduction && statusCode >= 500 && err.stack ? { stack: err.stack } : {}),
     },

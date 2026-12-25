@@ -18,6 +18,17 @@ import { processRefund } from './refund.service.js';
 type PaymentQuery = z.infer<typeof paymentQuerySchema>;
 type AdminPaymentQuery = z.infer<typeof adminPaymentQuerySchema>;
 
+export const getPaymentGateways = () => ({
+  STRIPE: {
+    configured: Boolean(env.stripeSecretKey && (env.nodeEnv !== 'production' || env.stripeWebhookSecret)),
+    mode: env.stripeSecretKey.startsWith('sk_test_') ? 'sandbox' : env.stripeSecretKey.startsWith('sk_live_') ? 'live' : 'unknown',
+  },
+  SSLCOMMERZ: {
+    configured: Boolean(env.sslcommerzStoreId && env.sslcommerzStorePassword),
+    mode: env.sslcommerzIsLive ? 'live' : 'sandbox',
+  },
+});
+
 const generateTransactionId = (): string =>
   `BD-TXN-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`;
 
@@ -243,9 +254,8 @@ export const initiatePayment = async (
     }
     throw conflict('A payment session is already active. Finish it or contact support for reconciliation.', 'PAYMENT_IN_PROGRESS');
   }
-  if ((provider === 'STRIPE' && !env.stripeSecretKey) ||
-      (provider === 'SSLCOMMERZ' && (!env.sslcommerzStoreId || !env.sslcommerzStorePassword))) {
-    throw new ApiError(503, 'PAYMENT_GATEWAY_NOT_CONFIGURED', 'The selected payment gateway is not configured');
+  if (!getPaymentGateways()[provider].configured) {
+    throw new ApiError(503, 'PAYMENT_GATEWAY_NOT_CONFIGURED', 'Online payment is temporarily unavailable. Please contact support.');
   }
   const transactionId = generateTransactionId();
   let payment: PaymentDocument & { _id: Types.ObjectId };

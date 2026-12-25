@@ -14,6 +14,7 @@ import { Alert, EmptyState } from '@/components/ui/feedback';
 import { Field, Input, Select, Textarea } from '@/components/ui/form';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { usePaymentGateways } from '@/lib/payment-gateways';
 import { DIVISIONS, errorMessage, formatBdt } from '@/lib/format';
 import type { Order, PaymentProvider } from '@/lib/types';
 
@@ -39,6 +40,7 @@ function CheckoutContent() {
   const [district, setDistrict] = useState('');
   const [buyerMessage, setBuyerMessage] = useState('');
   const [provider, setProvider] = useState<PaymentProvider>('STRIPE');
+  const gatewayState = usePaymentGateways(provider);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +72,7 @@ function CheckoutContent() {
     event.preventDefault();
     setError(null);
     if (!orderItems.length || submitting) return;
+    if (!gatewayState.selected) { setError('Online payment is currently unavailable. Please try again later.'); return; }
 
     if (recipient.trim().length < 2) {
       setError('Please enter the recipient’s full name.');
@@ -109,7 +112,7 @@ function CheckoutContent() {
           data: { payment: unknown; checkoutUrl: string; sessionId: string };
         }>('/api/v1/payments/initiate', {
           method: 'POST',
-          body: JSON.stringify({ orderId: order.id, provider }),
+          body: JSON.stringify({ orderId: order.id, provider: gatewayState.selected }),
         });
         if (paymentRes.data.checkoutUrl) {
           window.location.assign(paymentRes.data.checkoutUrl);
@@ -238,15 +241,16 @@ function CheckoutContent() {
               <CreditCard className="size-4.5 text-brand-600" /> Payment method
             </h2>
             <p className="mt-1 text-sm text-slate-500">
-              Choose how you&apos;d like to pay. Order details are saved even if the gateway is temporarily unavailable.
+              Choose an available payment gateway.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
+                disabled={!gatewayState.gateways?.STRIPE.configured}
                 onClick={() => setProvider('STRIPE')}
                 className={cn(
-                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition',
-                  provider === 'STRIPE'
+                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50',
+                  gatewayState.selected === 'STRIPE'
                     ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200'
                     : 'border-brand-100 bg-white hover:border-brand-300',
                 )}
@@ -265,10 +269,11 @@ function CheckoutContent() {
               </button>
               <button
                 type="button"
+                disabled={!gatewayState.gateways?.SSLCOMMERZ.configured}
                 onClick={() => setProvider('SSLCOMMERZ')}
                 className={cn(
-                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition',
-                  provider === 'SSLCOMMERZ'
+                  'flex items-start gap-3 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50',
+                  gatewayState.selected === 'SSLCOMMERZ'
                     ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200'
                     : 'border-brand-100 bg-white hover:border-brand-300',
                 )}
@@ -286,6 +291,12 @@ function CheckoutContent() {
                 </span>
               </button>
             </div>
+            {gatewayState.loading ? <p className="mt-3 text-sm text-slate-600">Checking payment availability…</p> :
+              !gatewayState.selected ? <Alert tone="warning" className="mt-3">
+                {gatewayState.error ? 'Could not check payment availability.' : 'Online payments are currently unavailable.'}
+                {' '}Please try again later.
+                <button type="button" className="ml-2 underline" onClick={gatewayState.reload}>Retry</button>
+              </Alert> : null}
           </section>
         </div>
 
@@ -319,7 +330,7 @@ function CheckoutContent() {
             </div>
           </dl>
 
-          <Button type="submit" size="lg" loading={submitting} className="mt-5 w-full">
+          <Button type="submit" size="lg" loading={submitting} disabled={!gatewayState.selected} className="mt-5 w-full">
             <Lock className="size-4" />
             {submitting ? 'Placing order…' : `Pay ${formatBdt(estimatedTotal)}`}
           </Button>

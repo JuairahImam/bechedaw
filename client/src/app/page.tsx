@@ -1,3 +1,5 @@
+import ApiStatus from '@/components/api-status';
+
 const features = [
   {
     title: "Community first",
@@ -41,6 +43,8 @@ export default function Home() {
           payments are coming in the next phases.
         </p>
       </section>
+
+      <ApiStatus />
 
       <section className="border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto grid max-w-6xl gap-8 px-6 py-14 sm:grid-cols-3">

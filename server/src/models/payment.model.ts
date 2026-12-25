@@ -32,6 +32,12 @@ export interface PaymentDocument {
   currency: Currency;
   status: PaymentStatus;
   verifiedAt?: Date;
+  refundState?: 'REQUESTING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED';
+  refundReference?: string;
+  refundRequestedAt?: Date;
+  checkoutActive?: boolean;
+  checkoutUrl?: string;
+  checkoutSessionId?: string;
   failureReason?: string;
   providerResponse?: SafeProviderResponse;
   createdAt: Date;
@@ -62,6 +68,12 @@ const paymentSchema = new Schema<PaymentDocument>(
     currency: { type: String, enum: [CURRENCY], default: CURRENCY, required: true },
     status: { type: String, enum: PAYMENT_STATUSES, default: 'PENDING', required: true },
     verifiedAt: { type: Date },
+    refundState: { type: String, enum: ['REQUESTING', 'PROCESSING', 'SUCCEEDED', 'FAILED'] },
+    refundReference: { type: String, trim: true, maxlength: 128 },
+    refundRequestedAt: { type: Date },
+    checkoutActive: { type: Boolean },
+    checkoutUrl: { type: String, maxlength: 4096 },
+    checkoutSessionId: { type: String, maxlength: 255 },
     failureReason: { type: String, trim: true, maxlength: 500 },
     providerResponse: { type: providerResponseSchema },
   },
@@ -70,6 +82,7 @@ const paymentSchema = new Schema<PaymentDocument>(
 
 // At most one successful payment per order; failed attempts remain recorded.
 paymentSchema.index({ order: 1 }, { unique: true, partialFilterExpression: { status: 'PAID' } });
+paymentSchema.index({ order: 1 }, { unique: true, partialFilterExpression: { checkoutActive: true } });
 paymentSchema.index({ buyer: 1, createdAt: -1 });
 paymentSchema.index({ seller: 1, createdAt: -1 });
 paymentSchema.index({ status: 1, createdAt: -1 });

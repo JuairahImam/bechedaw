@@ -9,7 +9,7 @@ import { ListingModel } from '../models/listing.model.js';
 import { OrderModel, type OrderDocument, type OrderItem } from '../models/order.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { UserModel } from '../models/user.model.js';
-import type { OrderStatus, PaymentStatus, Role } from '../types/domain.js';
+import type { OrderStatus, Role } from '../types/domain.js';
 import {
   type adminOrderQuerySchema,
   type createOrderSchema,
@@ -18,6 +18,7 @@ import {
 import { recordAudit } from './audit.service.js';
 import { paginationMeta } from './listing.service.js';
 import { createNotification } from './notification.service.js';
+import { processRefund } from './refund.service.js';
 
 type CreateOrderInput = z.infer<typeof createOrderSchema>;
 type OrderQuery = z.infer<typeof orderQuerySchema>;
@@ -450,11 +451,20 @@ export const transitionOrderStatus = async (
     }
 
     // Paid orders cannot be unilaterally cancelled by a buyer; admin handles refunds.
-    if (!isAdmin && nextStatus === 'CANCELLED' && order.paymentStatus === 'PAID') {
+    if (['CANCELLED', 'REJECTED'].includes(nextStatus) && order.paymentStatus === 'PAID') {
       throw conflict(
         'Paid orders cannot be cancelled directly; please contact support for a refund',
         'ORDER_ALREADY_PAID',
       );
+    }
+
+    if (nextStatus === 'CONFIRMED' && order.paymentStatus !== 'PAID') {
+      throw conflict('Payment must be verified before confirming an order', 'PAYMENT_NOT_VERIFIED');
+    }
+
+    if (['CANCELLED', 'REJECTED'].includes(nextStatus) && order.paymentStatus !== 'PAID') {
+      const activeCheckout = await PaymentModel.exists({ order: order._id, $or: [{ checkoutActive: true }, { status: 'PENDING', checkoutActive: { $exists: false } }] }).session(session ?? null);
+      if (activeCheckout) throw conflict('An active checkout must be reconciled before cancelling this order', 'PAYMENT_IN_PROGRESS');
     }
 
     const updated = await OrderModel.findOneAndUpdate(
@@ -508,65 +518,9 @@ export const transitionOrderStatus = async (
     return toOrderView(updated as unknown as OrderViewDoc);
   });
 
-export const refundAdminOrder = async (orderId: string, adminId: string, note?: string) =>
-  withTransaction(async (session) => {
-    const order = await OrderModel.findById(orderId, null, { session }).lean().exec();
-    if (!order) throw notFound('Order not found');
-    if (order.paymentStatus !== 'PAID') {
-      throw conflict('Only paid orders can be refunded', 'ORDER_NOT_PAID');
-    }
-
-    await PaymentModel.updateMany(
-      { order: order._id, status: 'PAID' },
-      { $set: { status: 'REFUNDED' } },
-      { session },
-    ).exec();
-
-    const updated = await OrderModel.findByIdAndUpdate(
-      orderId,
-      {
-        $set: { status: 'CANCELLED', paymentStatus: 'REFUNDED' satisfies PaymentStatus },
-        $push: {
-          statusHistory: {
-            status: 'CANCELLED',
-            at: new Date(),
-            note: note ? `Refunded: ${note}` : 'Order refunded by admin',
-            changedBy: new Types.ObjectId(adminId),
-          },
-        },
-      },
-      { returnDocument: 'after', session },
-    )
-      .populate('buyer', 'name email')
-      .populate('seller', 'name businessName')
-      .lean()
-      .exec();
-
-    await restoreStock(order.items, session);
-
-    await recordAudit(
-      {
-        actorId: adminId,
-        action: 'ORDER_REFUNDED',
-        targetType: 'order',
-        targetId: orderId,
-        note,
-      },
-      session,
-    );
-
-    await createNotification(
-      {
-        recipientId: String(order.buyer),
-        type: 'PAYMENT_REFUNDED',
-        title: `Refund Processed — ${order.orderNumber}`,
-        message: note
-          ? `Your payment for order ${order.orderNumber} was refunded: ${note}`
-          : `Your payment for order ${order.orderNumber} has been refunded.`,
-        link: `/dashboard/user/orders/${orderId}`,
-      },
-      session,
-    );
-
-    return toOrderView(updated as unknown as OrderViewDoc);
-  });
+export const refundAdminOrder = async (orderId: string, adminId: string, note?: string) => {
+  const payment = await PaymentModel.findOne({ order: orderId, status: 'PAID' }).select('_id').lean().exec();
+  if (!payment) throw conflict('Only paid orders can be refunded', 'ORDER_NOT_PAID');
+  await processRefund(String(payment._id), adminId, note);
+  return getOrderById(orderId, adminId, 'ADMIN');
+};

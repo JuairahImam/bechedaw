@@ -6,15 +6,14 @@ import type { z } from 'zod';
 import { env } from '../config/env.js';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../lib/http-error.js';
 import { withTransaction } from '../lib/transaction.js';
-import { ListingModel } from '../models/listing.model.js';
 import { OrderModel } from '../models/order.model.js';
 import { PaymentModel, type PaymentDocument, type SafeProviderResponse } from '../models/payment.model.js';
 import { UserModel } from '../models/user.model.js';
 import type { PaymentProvider, PaymentStatus, Role } from '../types/domain.js';
 import type { adminPaymentQuerySchema, paymentQuerySchema } from '../validation/payment.schemas.js';
-import { recordAudit } from './audit.service.js';
 import { paginationMeta } from './listing.service.js';
 import { createNotification } from './notification.service.js';
+import { processRefund } from './refund.service.js';
 
 type PaymentQuery = z.infer<typeof paymentQuerySchema>;
 type AdminPaymentQuery = z.infer<typeof adminPaymentQuerySchema>;
@@ -66,6 +65,8 @@ export const toPaymentView = (doc: PaymentViewDoc) => ({
   currency: doc.currency,
   status: doc.status,
   ...(doc.verifiedAt ? { verifiedAt: doc.verifiedAt } : {}),
+  ...(doc.refundState ? { refundState: doc.refundState } : {}),
+  ...(doc.refundReference ? { refundReference: doc.refundReference } : {}),
   ...(doc.failureReason ? { failureReason: doc.failureReason } : {}),
   ...(doc.providerResponse ? { providerResponse: doc.providerResponse } : {}),
   createdAt: doc.createdAt,
@@ -235,19 +236,30 @@ export const initiatePayment = async (
     throw conflict('Order has already been paid', 'PAYMENT_ALREADY_COMPLETED');
   }
 
+  const active = await PaymentModel.findOne({ order: order._id, $or: [{ checkoutActive: true }, { status: 'PENDING', checkoutActive: { $exists: false } }] }).lean().exec();
+  if (active) {
+    if (active.provider === provider && active.checkoutUrl && active.checkoutSessionId) {
+      return { payment: toPaymentView(active as unknown as PaymentViewDoc), checkoutUrl: active.checkoutUrl, sessionId: active.checkoutSessionId };
+    }
+    throw conflict('A payment session is already active. Finish it or contact support for reconciliation.', 'PAYMENT_IN_PROGRESS');
+  }
+  if ((provider === 'STRIPE' && !env.stripeSecretKey) ||
+      (provider === 'SSLCOMMERZ' && (!env.sslcommerzStoreId || !env.sslcommerzStorePassword))) {
+    throw new ApiError(503, 'PAYMENT_GATEWAY_NOT_CONFIGURED', 'The selected payment gateway is not configured');
+  }
   const transactionId = generateTransactionId();
-  const [payment] = await PaymentModel.create([
-    {
-      order: order._id,
-      buyer: order.buyer,
-      seller: order.seller,
-      provider,
-      transactionId,
-      amount: order.totalAmount,
-      currency: order.currency,
-      status: 'PENDING',
-    },
-  ]);
+  let payment: PaymentDocument & { _id: Types.ObjectId };
+  try {
+    const created = await PaymentModel.create({
+      order: order._id, buyer: order.buyer, seller: order.seller, provider,
+      transactionId, amount: order.totalAmount, currency: order.currency,
+      status: 'PENDING', checkoutActive: true,
+    });
+    payment = created;
+  } catch (error) {
+    if (isDuplicateKeyError(error)) throw conflict('A payment session is already active', 'PAYMENT_IN_PROGRESS');
+    throw error;
+  }
 
   try {
     if (provider === 'STRIPE') {
@@ -264,6 +276,8 @@ export const initiatePayment = async (
         {
           $set: {
             providerTransactionId: session.id,
+            checkoutUrl: session.url,
+            checkoutSessionId: session.id,
             providerResponse: { providerReference: session.id, status: 'open' },
           },
         },
@@ -296,6 +310,8 @@ export const initiatePayment = async (
       {
         $set: {
           ...(sslSession.sessionkey ? { providerTransactionId: sslSession.sessionkey } : {}),
+          checkoutUrl: sslSession.GatewayPageURL,
+          checkoutSessionId: sslSession.sessionkey,
           providerResponse: {
             providerReference: sslSession.sessionkey,
             status: 'INITIATED',
@@ -312,13 +328,14 @@ export const initiatePayment = async (
       checkoutUrl: sslSession.GatewayPageURL,
       sessionId: sslSession.sessionkey,
     };
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'Gateway initialization failed';
+  } catch {
+    // A timeout can occur after the gateway created a session. Keep the lock
+    // until an operator reconciles the attempt with the provider.
     await PaymentModel.updateOne(
       { _id: payment._id },
-      { $set: { status: 'FAILED', failureReason: reason.slice(0, 500) } },
+      { $set: { failureReason: 'Gateway initialization unconfirmed; reconciliation required' } },
     ).exec();
-    throw error;
+    throw new ApiError(502, 'PAYMENT_RECONCILIATION_REQUIRED', 'Payment initialization could not be confirmed. Contact support before retrying.');
   }
 };
 
@@ -346,7 +363,7 @@ export const completeVerifiedPayment = async (input: {
       throw notFound('Payment transaction not found', 'PAYMENT_NOT_FOUND');
     }
 
-    if (payment.status === 'PAID') {
+    if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
       return toPaymentView(payment as unknown as PaymentViewDoc);
     }
 
@@ -378,12 +395,14 @@ export const completeVerifiedPayment = async (input: {
         {
           $set: {
             status: 'PAID',
+            checkoutActive: false,
             verifiedAt: new Date(),
             ...(input.providerTransactionId
               ? { providerTransactionId: input.providerTransactionId }
               : {}),
             ...(input.providerResponse ? { providerResponse: input.providerResponse } : {}),
           },
+          ...(input.provider === 'SSLCOMMERZ' && !input.providerTransactionId ? { $unset: { providerTransactionId: 1 } } : {}),
         },
         { returnDocument: 'after', session },
       )
@@ -423,8 +442,7 @@ export const completeVerifiedPayment = async (input: {
       { session },
     ).exec();
 
-    await Promise.all([
-      createNotification(
+    await createNotification(
         {
           recipientId: String(order.buyer),
           type: 'PAYMENT_SUCCEEDED',
@@ -433,8 +451,8 @@ export const completeVerifiedPayment = async (input: {
           link: `/dashboard/user/orders/${String(order._id)}`,
         },
         session,
-      ),
-      createNotification(
+    );
+    await createNotification(
         {
           recipientId: String(order.seller),
           type: 'PAYMENT_SUCCEEDED',
@@ -443,8 +461,7 @@ export const completeVerifiedPayment = async (input: {
           link: `/dashboard/seller/sales`,
         },
         session,
-      ),
-    ]);
+    );
 
     return toPaymentView(updatedPayment as unknown as PaymentViewDoc);
   });
@@ -458,12 +475,12 @@ export const markPaymentFailed = async (
 ) => {
   const payment = await PaymentModel.findOne({ transactionId, provider }).lean().exec();
   if (!payment) throw notFound('Payment transaction not found', 'PAYMENT_NOT_FOUND');
-  if (payment.status === 'PAID') {
+  if (payment.status === 'PAID' || payment.status === 'REFUNDED') {
     throw conflict('Cannot fail an already paid transaction', 'PAYMENT_ALREADY_COMPLETED');
   }
 
-  const updated = await PaymentModel.findByIdAndUpdate(
-    payment._id,
+  const updated = await PaymentModel.findOneAndUpdate(
+    { _id: payment._id, status: { $nin: ['PAID', 'REFUNDED'] } },
     {
       $set: {
         status,
@@ -475,6 +492,8 @@ export const markPaymentFailed = async (
   )
     .lean()
     .exec();
+
+  if (!updated) throw conflict('Payment status changed concurrently', 'PAYMENT_ALREADY_COMPLETED');
 
   await OrderModel.updateOne(
     { _id: payment.order, paymentStatus: { $ne: 'PAID' } },
@@ -537,6 +556,7 @@ export const handleStripeWebhook = async (rawBody: Buffer, signatureHeader: stri
   }
 
   if (event.type === 'checkout.session.completed' && sessionObj?.payment_status === 'paid') {
+    if (sessionObj.currency?.toLowerCase() !== 'bdt') throw badRequest('Unexpected payment currency', 'CURRENCY_MISMATCH');
     const payment = await completeVerifiedPayment({
       transactionId,
       provider: 'STRIPE',
@@ -560,6 +580,7 @@ export const handleStripeWebhook = async (rawBody: Buffer, signatureHeader: stri
       'Stripe checkout session expired',
       { providerReference: sessionObj?.id, status: 'expired' },
     );
+    await PaymentModel.updateOne({ transactionId, provider: 'STRIPE', status: 'CANCELLED' }, { $set: { checkoutActive: false } });
     return { received: true, payment };
   }
 
@@ -606,6 +627,8 @@ export const verifyStripeSession = async (buyerId: string, sessionId: string) =>
     throw forbidden('You do not have access to this payment', 'PAYMENT_ACCESS_DENIED');
   }
 
+  if (sessionObj.currency?.toLowerCase() !== 'bdt') throw badRequest('Unexpected payment currency', 'CURRENCY_MISMATCH');
+
   if (sessionObj.payment_status !== 'paid') {
     throw conflict('Stripe checkout session is not paid yet', 'PAYMENT_NOT_PAID');
   }
@@ -638,13 +661,7 @@ export const handleSslcommerzCallback = async (
 
   if (outcome === 'fail' || outcome === 'cancel') {
     const mapped = outcome === 'cancel' ? 'CANCELLED' : 'FAILED';
-    await markPaymentFailed(
-      tranId,
-      'SSLCOMMERZ',
-      mapped,
-      typeof body.error === 'string' ? body.error : `SSLCommerz ${outcome}`,
-      { status: outcome },
-    );
+    // Browser callbacks are unauthenticated. Keep the checkout locked until provider reconciliation.
     return {
       status: mapped,
       transactionId: tranId,
@@ -687,12 +704,9 @@ export const handleSslcommerzCallback = async (
   if (
     !response.ok ||
     (validated.status !== 'VALID' && validated.status !== 'VALIDATED') ||
-    validated.tran_id !== tranId
+    validated.tran_id !== tranId || (validated.currency ?? '').toUpperCase() !== 'BDT'
   ) {
-    await markPaymentFailed(tranId, 'SSLCOMMERZ', 'FAILED', 'SSLCommerz validation failed', {
-      providerReference: valId,
-      status: validated.status ?? 'INVALID',
-    });
+    // An invalid validation response does not establish that the original checkout is closed.
     return {
       status: 'FAILED',
       transactionId: tranId,
@@ -706,7 +720,7 @@ export const handleSslcommerzCallback = async (
   await completeVerifiedPayment({
     transactionId: tranId,
     provider: 'SSLCOMMERZ',
-    providerTransactionId: validated.bank_tran_id ?? valId,
+    ...(validated.bank_tran_id ? { providerTransactionId: validated.bank_tran_id } : {}),
     verifiedAmountPaisa,
     providerResponse: {
       providerReference: valId,
@@ -883,76 +897,7 @@ export const getAdminTransaction = async (paymentId: string) => {
   return toPaymentView(doc as unknown as PaymentViewDoc);
 };
 
-export const refundTransaction = async (paymentId: string, adminId: string, note?: string) =>
-  withTransaction(async (session) => {
-    const payment = await PaymentModel.findById(paymentId, null, { session }).lean().exec();
-    if (!payment) throw notFound('Transaction not found');
-    if (payment.status !== 'PAID') {
-      throw conflict('Only paid transactions can be refunded', 'INVALID_PAYMENT_STATE');
-    }
-
-    const updatedPayment = await PaymentModel.findByIdAndUpdate(
-      paymentId,
-      { $set: { status: 'REFUNDED' } },
-      { returnDocument: 'after', session },
-    )
-      .populate('order', 'orderNumber status')
-      .populate('buyer', 'name email')
-      .populate('seller', 'name businessName')
-      .lean()
-      .exec();
-
-    const order = await OrderModel.findByIdAndUpdate(
-      payment.order,
-      {
-        $set: { status: 'CANCELLED', paymentStatus: 'REFUNDED' },
-        $push: {
-          statusHistory: {
-            status: 'CANCELLED',
-            at: new Date(),
-            note: note ? `Refunded: ${note}` : 'Transaction refunded by admin',
-            changedBy: new Types.ObjectId(adminId),
-          },
-        },
-      },
-      { returnDocument: 'before', session },
-    )
-      .lean()
-      .exec();
-
-    if (order) {
-      for (const item of order.items) {
-        await ListingModel.updateOne(
-          { _id: item.listing },
-          { $inc: { stockQuantity: item.quantity }, $set: { isAvailable: true } },
-          { session },
-        ).exec();
-      }
-
-      await createNotification(
-        {
-          recipientId: String(order.buyer),
-          type: 'PAYMENT_REFUNDED',
-          title: `Refund Processed — ${order.orderNumber}`,
-          message: note
-            ? `Your transaction ${payment.transactionId} was refunded: ${note}`
-            : `Your transaction ${payment.transactionId} has been refunded.`,
-          link: `/dashboard/user/orders/${String(order._id)}`,
-        },
-        session,
-      );
-    }
-
-    await recordAudit(
-      {
-        actorId: adminId,
-        action: 'PAYMENT_REFUNDED',
-        targetType: 'payment',
-        targetId: paymentId,
-        note,
-      },
-      session,
-    );
-
-    return toPaymentView(updatedPayment as unknown as PaymentViewDoc);
-  });
+export const refundTransaction = async (paymentId: string, adminId: string, note?: string) => {
+  await processRefund(paymentId, adminId, note);
+  return getAdminTransaction(paymentId);
+};

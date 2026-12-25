@@ -11,3 +11,5 @@ npm-debug.log*
 
 # Local-only phase reports (not versioned); tests/ is tracked
 /reports/
+.vercel
+.env*.local

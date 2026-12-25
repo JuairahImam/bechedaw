@@ -30,3 +30,5 @@ coverage/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+.vercel
+.env*.local

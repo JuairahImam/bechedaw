@@ -11,26 +11,24 @@ Next.js App Router scaffold wired with the Better Auth browser client.
 
 | Service | URL |
 | --- | --- |
-| Frontend (Next.js on Vercel) | `https://<TODO-CLIENT-DOMAIN>.vercel.app` |
-| Backend API (Express serverless on Vercel) | `https://<TODO-API-DOMAIN>.vercel.app` |
-| Health check | `https://<TODO-API-DOMAIN>.vercel.app/health` |
+| Frontend (Next.js on Vercel) | `<TODO: deploy client/ to Vercel and add the URL>` |
+| Backend API (Express serverless on Vercel) | https://server-one-weld-92.vercel.app |
+| Health check | https://server-one-weld-92.vercel.app/health |
+| Readiness check | https://server-one-weld-92.vercel.app/health/ready |
 
-> **TODO before submission:** replace the placeholders above with the deployed
-> frontend and backend URLs. The backend is deployed by
-> `.github/workflows/deploy-server.yml` (Vercel) and expects `BETTER_AUTH_URL`
-> to be set to the deployed API URL and `CLIENT_URL` / `TRUSTED_ORIGINS` to the
-> deployed frontend URL.
+> The backend API is live on Vercel (production) with the demo accounts below
+> and seeded categories. The frontend workspace is still the Next.js scaffold;
+> once it is deployed, update the frontend URL and set `CLIENT_URL` /
+> `TRUSTED_ORIGINS` on the Vercel server project to the deployed frontend URL,
+> then redeploy.
 
 ## Demo credentials
 
 | Role | Email | Password | Notes |
 | --- | --- | --- | --- |
-| Admin | `<TODO-ADMIN-EMAIL>` | `<TODO-ADMIN-PASSWORD>` | Email must be listed in `BOOTSTRAP_ADMIN_EMAILS` before sign-up. |
-| Approved seller | `<TODO-SELLER-EMAIL>` | `<TODO-SELLER-PASSWORD>` | Seller application must be approved by the admin. |
-| Buyer | `<TODO-BUYER-EMAIL>` | `<TODO-BUYER-PASSWORD>` | Standard `USER` account. |
-
-> **TODO before submission:** replace the credential placeholders with the
-> live demo accounts. Never publish real credentials that are reused elsewhere.
+| Admin | `juairahadmin@gmail.com` | `Juairah@` | `ADMIN` account (bootstrap email in `BOOTSTRAP_ADMIN_EMAILS`). |
+| Approved seller | `nafisaselller@gmail.com` | `Nafisa@seller` | `SELLER` account with an approved seller application. |
+| Buyer | `emtiaz2060@gmail.com` | `Ea@@22##` | Standard `USER` account. |
 
 How accounts are created:
 
@@ -608,8 +606,15 @@ the `SameSite=None; Secure` auth cookies work cross-site.
 
 ### Production checklist
 
-- Replace README live URL and demo credential placeholders.
+- Deploy `client/` and update the frontend URL placeholder in this README.
 - Set `BETTER_AUTH_URL`/`CLIENT_URL`/`TRUSTED_ORIGINS` to deployed HTTPS URLs.
+  The Vercel server project currently uses the live API URL as `BETTER_AUTH_URL`
+  and `NODE_ENV=production`; set `CLIENT_URL`/`TRUSTED_ORIGINS` when the
+  frontend URL exists.
+- Keep the Vercel server project's Framework Preset as **Other** (not Express)
+  so Vercel builds only the custom `api/index.mjs` function; the empty
+  `server/public/` placeholder satisfies Vercel's static output check. The
+  Express preset auto-generates a broken extra root function for `src/app.ts`.
 - Use a strong `BETTER_AUTH_SECRET` (≥32 chars) and keep all secrets in Vercel
   env vars (never committed; `.env*` is gitignored except `.env.example`).
 - Provide Cloudinary keys (recommended for images + PDFs) or ImgBB key for

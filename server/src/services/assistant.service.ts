@@ -19,13 +19,15 @@ const STOP_WORDS = new Set([
   'under', 'below', 'above', 'over', 'between', 'around', 'bdt', 'taka', 'tk', 'please',
   'show', 'find', 'buy', 'get', 'some', 'any', 'with', 'used', 'new', 'good', 'fair',
   'condition', 'price', 'cheap', 'best', 'available', 'have', 'do', 'you', 'is', 'are',
+  'what', 'which', 'where', 'how', 'can', 'could', 'would', 'some', 'currently', 'list',
+  'suitable', 'for', 'small', 'apartment', 'looking', 'show', 'me', 'budget',
 ]);
 
 const CONDITION_HINTS: Array<{ pattern: RegExp; condition: ListingCondition }> = [
   { pattern: /\blike[\s-]?new\b/i, condition: 'LIKE_NEW' },
   { pattern: /\bbrand[\s-]?new\b|\bnew\b/i, condition: 'NEW' },
   { pattern: /\bused\b|\bsecond[\s-]?hand\b|\bpre[\s-]?owned\b|\bgood\b/i, condition: 'GOOD' },
-  { pattern: /\bfair\b|\bbudget\b/i, condition: 'FAIR' },
+  { pattern: /\bfair\b/i, condition: 'FAIR' },
 ];
 
 const LOCATION_HINTS = [
@@ -102,8 +104,15 @@ const findGroundedCatalogContext = async (message: string) => {
     .lean()
     .exec();
 
+  // Match meaningful words in category names as well as full names and slugs.
+  // For example, "furniture" identifies "Home & Furniture".
+  const categoryWords = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 4 && !STOP_WORDS.has(word));
   const matchedCategories = categories.filter((cat) =>
-    new RegExp(`\\b${escapeRegex(cat.name)}\\b|\\b${escapeRegex(cat.slug)}\\b`, 'i').test(message),
+    categoryWords(cat.name).some((word) => {
+      const stem = word.endsWith('s') ? word.slice(0, -1) : word;
+      return new RegExp(`\\b${escapeRegex(stem)}s?\\b`, 'i').test(message);
+    }) || new RegExp(`\\b${escapeRegex(cat.slug)}\\b`, 'i').test(message),
   );
 
   const filter: Record<string, unknown> = { ...LISTING_PUBLIC_FILTER };
@@ -131,8 +140,11 @@ const findGroundedCatalogContext = async (message: string) => {
   if (matchedCategories.length > 0) {
     filter.category = { $in: matchedCategories.map((c) => c._id) };
   }
-  if (signals.keywords.length > 0) {
-    const keywordOr = signals.keywords.flatMap((kw) => {
+  const categoryTerms = new Set(matchedCategories.flatMap((cat) => categoryWords(cat.name))
+    .flatMap((word) => [word, word.endsWith('s') ? word.slice(0, -1) : word + 's']));
+  const keywords = signals.keywords.filter((word) => !categoryTerms.has(word));
+  if (keywords.length > 0) {
+    const keywordOr = keywords.flatMap((kw) => {
       const pattern = new RegExp(escapeRegex(kw), 'i');
       return [{ title: pattern }, { description: pattern }];
     });
@@ -143,7 +155,7 @@ const findGroundedCatalogContext = async (message: string) => {
     }
   }
 
-  let listings = await ListingModel.find(filter)
+  const listings = await ListingModel.find(filter)
     .select(safeProjection)
     .populate('seller', 'name')
     .populate('category', 'name slug')
@@ -152,22 +164,7 @@ const findGroundedCatalogContext = async (message: string) => {
     .lean()
     .exec();
 
-  // If strict filters return nothing, relax keyword/condition while preserving price/category if set,
-  // or fall back to top available listings so the assistant can still explain what's in stock.
-  let exactMatch = listings.length > 0;
-  if (!exactMatch) {
-    const relaxedFilter: Record<string, unknown> = { ...LISTING_PUBLIC_FILTER };
-    if (filter.price) relaxedFilter.price = filter.price;
-    if (filter.category) relaxedFilter.category = filter.category;
-    listings = await ListingModel.find(relaxedFilter)
-      .select(safeProjection)
-      .populate('seller', 'name')
-      .populate('category', 'name slug')
-      .sort({ isFeatured: -1, viewCount: -1, createdAt: -1 })
-      .limit(5)
-      .lean()
-      .exec();
-  }
+  const exactMatch = listings.length > 0;
 
   const publicListings = listings.map((doc) => toPublicListingView(doc as unknown as ListingViewDoc));
 
@@ -275,7 +272,7 @@ const callGemini = async (
   catalogListings: ReturnType<typeof toPublicListingView>[],
   allCategories: string[],
   exactMatch: boolean,
-): Promise<string | null> => {
+): Promise<string[] | null> => {
   if (!env.geminiApiKey) return null;
 
   const safeCatalogSummary = catalogListings.map((item) => ({
@@ -288,14 +285,10 @@ const callGemini = async (
   }));
 
   const systemInstruction = [
-    'You are Bechedaw Assistant, the helpful shopping assistant for Bechedaw.com — a verified community marketplace for pre-owned goods in Bangladesh.',
-    'STRICT RULES:',
-    '1. NEVER invent listings, prices, stock, or seller claims. Only reference listings present in the LIVE_CATALOG JSON below.',
-    '2. Prices in LIVE_CATALOG are in BDT (Bangladeshi Taka). Always state prices accurately in BDT.',
-    '3. If LIVE_CATALOG is empty or exactMatch is false, honestly tell the user no exact match was found and only mention alternatives from LIVE_CATALOG if present.',
-    '4. You may answer general questions about Bechedaw.com: verified sellers require admin approval, all listings are admin-moderated before appearing publicly, payments are processed securely via Stripe or SSLCommerz, and buyers can leave a review after an order is marked DELIVERED.',
-    `5. Active categories: ${allCategories.join(', ')}.`,
-    `exactMatch: ${String(exactMatch)}`,
+    'Rank the provided marketplace listings by relevance to the user request.',
+    'Return a JSON object with a listingIds array containing only IDs from LIVE_CATALOG.',
+    'Do not include prose, prices, claims or invented IDs.',
+    `Active categories: ${allCategories.join(', ')}. exactMatch: ${String(exactMatch)}`,
     `LIVE_CATALOG: ${JSON.stringify(safeCatalogSummary)}`,
   ].join('\n');
 
@@ -321,6 +314,12 @@ const callGemini = async (
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: 512,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: { listingIds: { type: 'ARRAY', items: { type: 'STRING' } } },
+            required: ['listingIds'],
+          },
         },
       }),
       signal: AbortSignal.timeout(12000),
@@ -335,7 +334,13 @@ const callGemini = async (
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return text || null;
+    if (!text) return null;
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || !('listingIds' in parsed) ||
+      !Array.isArray(parsed.listingIds)) return null;
+    const allowed = new Set(catalogListings.map((item) => item.id));
+    const ids = parsed.listingIds.filter((id): id is string => typeof id === 'string' && allowed.has(id));
+    return [...new Set(ids)];
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'unknown error';
     console.warn(`[assistant] Gemini API call failed: ${msg}`);
@@ -345,28 +350,26 @@ const callGemini = async (
 
 export const chatWithAssistant = async (input: ChatInput) => {
   const context = await findGroundedCatalogContext(input.message);
-  const geminiReply = await callGemini(
+  const faqReply = detectFaqReply(input.message);
+  const rankedIds = faqReply || !context.recommendedListings.length ? null : await callGemini(
     input,
     context.recommendedListings,
     context.allCategories,
     context.exactMatch,
   );
 
-  const faqReply = geminiReply ? null : detectFaqReply(input.message);
-  const reply =
-    geminiReply ??
-    faqReply ??
-    buildFallbackReply(
-      context.exactMatch,
-      context.recommendedListings,
-      context.suggestedCategories,
-    );
+  const byId = new Map(context.recommendedListings.map((item) => [item.id, item]));
+  const ordered = [...new Set([...(rankedIds ?? []), ...byId.keys()])]
+    .map((id) => byId.get(id)!)
+    .filter(Boolean);
+  // All listing facts and cards come from the same database records.
+  const reply = faqReply ?? buildFallbackReply(context.exactMatch, ordered, context.suggestedCategories);
 
   return {
     reply,
-    mode: geminiReply ? ('gemini' as const) : ('catalog_fallback' as const),
+    mode: rankedIds ? ('gemini' as const) : ('catalog_fallback' as const),
     exactMatch: faqReply ? false : context.exactMatch,
-    recommendedListings: faqReply ? [] : context.recommendedListings,
+    recommendedListings: faqReply ? [] : ordered,
     suggestedCategories: context.suggestedCategories,
   };
 };

@@ -59,9 +59,14 @@ async function sslRefund(payment: {
   if (payment.refundReference) {
     params.set('refund_ref_id', payment.refundReference);
     const response = await gatewayFetch(`${base}/validator/api/merchantTransIDvalidationAPI.php?${params}`);
-    const result = await response.json() as { APIConnect?: string; status?: string; refund_ref_id?: string; trans_id?: string };
+    const result = await response.json() as {
+      APIConnect?: string; status?: string; refund_ref_id?: string; trans_id?: string; tran_id?: string;
+    };
+    // SSLCommerz documents both spellings for the merchant transaction ID.
+    const transactionId = result.trans_id ?? result.tran_id;
     if (!response.ok || result.APIConnect !== 'DONE' || result.refund_ref_id !== payment.refundReference ||
-      result.trans_id !== payment.transactionId) throw gatewayError();
+      transactionId !== payment.transactionId ||
+      (result.trans_id && result.tran_id && result.trans_id !== result.tran_id)) throw gatewayError();
     return { reference: payment.refundReference, complete: result.status === 'refunded', failed: result.status === 'cancelled' };
   }
   if (!payment.providerTransactionId) throw gatewayError();
@@ -71,8 +76,13 @@ async function sslRefund(payment: {
   params.set('refund_remarks', 'Bechedaw order refund');
   params.set('v', '1');
   const response = await gatewayFetch(`${base}/validator/api/merchantTransIDvalidationAPI.php?${params}`);
-  const result = await response.json() as { APIConnect?: string; status?: string; refund_ref_id?: string; trans_id?: string; bank_tran_id?: string };
-  if (!response.ok || result.APIConnect !== 'DONE' || result.status !== 'success' || !result.refund_ref_id || result.trans_id !== payment.transactionId || result.bank_tran_id !== payment.providerTransactionId) throw gatewayError();
+  const result = await response.json() as {
+    APIConnect?: string; status?: string; refund_ref_id?: string; trans_id?: string; tran_id?: string; bank_tran_id?: string;
+  };
+  const transactionId = result.trans_id ?? result.tran_id;
+  if (!response.ok || result.APIConnect !== 'DONE' || result.status !== 'success' || !result.refund_ref_id ||
+    transactionId !== payment.transactionId || result.bank_tran_id !== payment.providerTransactionId ||
+    (result.trans_id && result.tran_id && result.trans_id !== result.tran_id)) throw gatewayError();
   // The initiation response is not proof of settlement. Query the reference on the next request.
   return { reference: result.refund_ref_id, complete: false, failed: false };
 }
@@ -82,6 +92,13 @@ export async function processRefund(paymentId: string, adminId: string, note?: s
   if (!payment) throw notFound('Payment not found');
   if (payment.status === 'REFUNDED') return;
   if (payment.status !== 'PAID') throw conflict('Only paid transactions can be refunded', 'INVALID_PAYMENT_STATE');
+
+  // Configuration errors are known to occur before any provider request. Do not
+  // claim the refund until the gateway can actually be contacted.
+  if (payment.provider === 'STRIPE' ? !env.stripeSecretKey :
+    !env.sslcommerzStoreId || !env.sslcommerzStorePassword) {
+    throw new ApiError(503, 'PAYMENT_GATEWAY_NOT_CONFIGURED', 'Payment gateway is not configured');
+  }
 
   if (!payment.refundState) {
     const claimed = await PaymentModel.findOneAndUpdate(

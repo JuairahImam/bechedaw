@@ -18,24 +18,21 @@ seller workflows, admin dashboards, checkout and the shopping assistant.
 | Health check | https://server-one-weld-92.vercel.app/health |
 | Readiness check | https://server-one-weld-92.vercel.app/health/ready |
 
-> Both workspaces are deployed on Vercel. The backend runs in production mode
-> with seeded categories and the demo accounts below; its `CLIENT_URL` and
-> `TRUSTED_ORIGINS` allow the deployed frontend origin. The live catalog
-> includes five labeled demonstration listings.
+Both workspaces are deployed on Vercel. Configure the backend's `CLIENT_URL`
+and `TRUSTED_ORIGINS` for the deployed frontend. Production listings are
+created by approved sellers and reviewed by an administrator.
 
-## Demo credentials
+## Account setup
 
-| Role | Email | Password | Notes |
-| --- | --- | --- | --- |
-| Admin | `juairahadmin@gmail.com` | `Juairah@` | `ADMIN` account (bootstrap email in `BOOTSTRAP_ADMIN_EMAILS`). |
-| Approved seller | `nafisaselller@gmail.com` | `Nafisa@seller` | `SELLER` account with an approved seller application. |
-| Buyer | `emtiaz2060@gmail.com` | `Ea@@22##` | Standard `USER` account. |
+Do not commit passwords, API keys, or database credentials. Create accounts
+through the application and configure administrator invitations in the
+server environment. Use the provider dashboards to manage secrets.
 
 How accounts are created:
 
-- **Admin:** set `BOOTSTRAP_ADMIN_EMAILS` to a comma-separated list of emails
-  before sign-up; the server-side Better Auth hook promotes those emails to
-  `ADMIN` and ignores any role sent by the request body.
+- **Admin:** configure an invitation with a SHA-256 token hash before sign-up.
+  The server requires the matching invitation code and email. Client-supplied
+  roles and the legacy bootstrap email setting cannot grant administrator access.
 - **Seller:** sign up with `"intendedRole": "SELLER"`, or apply from a regular
   account with `POST /api/v1/seller/apply`. The account starts with
   `role: "SELLER"` and `sellerStatus: "PENDING"` until an admin approves the
@@ -417,7 +414,9 @@ Never commit real env files. `server/.env.example` is the safe template.
 | `BETTER_AUTH_URL` | **Yes** | — | Public API base URL (no trailing slash), e.g. `http://localhost:4000` or deployed API URL |
 | `CLIENT_URL` | No | `http://localhost:3000` | Frontend URL used for redirects/trusted origins |
 | `TRUSTED_ORIGINS` | No | `CLIENT_URL` | Comma-separated allowed CORS/trusted origins |
-| `BOOTSTRAP_ADMIN_EMAILS` | No | empty | Comma-separated emails promoted to `ADMIN` on sign-up |
+| `ADMIN_ENROLLMENT_EMAIL` | No | empty | Email permitted to enroll with the matching code |
+| `ADMIN_ENROLLMENT_TOKEN_HASH` | No | empty | SHA-256 hex digest of the invitation code |
+| `ADMIN_ENROLLMENT_INVITATIONS` | No | empty | JSON map of email addresses to SHA-256 hex digests |
 | `STRIPE_SECRET_KEY` | No | empty | Stripe secret key (`503` on initiate when unset) |
 | `STRIPE_WEBHOOK_SECRET` | No | empty | Stripe webhook signing secret |
 | `SSLCOMMERZ_STORE_ID` | No | empty | SSLCommerz store id (`503` on initiate when unset) |
@@ -503,11 +502,20 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-### Creating a demo admin
+### Creating an administrator
 
-Set `BOOTSTRAP_ADMIN_EMAILS=you@example.com` in `server/.env`, start the
-server, then sign up with that email via `POST /api/auth/sign-up/email`. The
-account is created with `role: "ADMIN"`. Remove or keep the variable as needed.
+Generate a random invitation code privately with `CODE=$(openssl rand -hex 32)`.
+Compute its SHA-256 hex digest with `printf %s "$CODE" | shasum -a 256`.
+Set `ADMIN_ENROLLMENT_EMAIL` and `ADMIN_ENROLLMENT_TOKEN_HASH` on the server.
+Sign up with that email and the code in the administrator invitation field.
+Invitation codes must contain at least 32 characters.
+Remove the invitation environment variables and redeploy after enrollment.
+For multiple invitations, use `ADMIN_ENROLLMENT_INVITATIONS` with a JSON
+email-to-hash map. Treat invitation codes as secrets.
+
+The legacy `BOOTSTRAP_ADMIN_EMAILS` variable is ignored. Existing accounts
+retain their roles. Rotate any credentials previously committed or shared.
+
 
 ## Build & scripts
 
@@ -590,7 +598,7 @@ Required GitHub Actions secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_PROJECT_ID`. Required Vercel production env vars: `MONGODB_URI`,
 `MONGODB_DB_NAME`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (deployed API URL),
 `CLIENT_URL` and `TRUSTED_ORIGINS` (deployed frontend URL, comma-separated),
-plus optional `BOOTSTRAP_ADMIN_EMAILS`, payment/Gemini/Cloudinary keys.
+plus optional administrator invitation and payment/Gemini/Cloudinary keys.
 
 For Stripe, configure the webhook endpoint at
 `https://<API-DOMAIN>/api/v1/payments/stripe/webhook` and set
@@ -639,7 +647,7 @@ linked so the configured Root Directory (`client`) resolves correctly.
   uploads; until then upload endpoints return `503 UPLOAD_NOT_CONFIGURED`.
 - Provide payment provider keys/webhook secrets for live checkout flows; until
   then `initiate` returns `503 PAYMENT_GATEWAY_NOT_CONFIGURED`.
-- Set `BOOTSTRAP_ADMIN_EMAILS` only until the admin account exists.
+- Remove administrator invitation settings after enrollment.
 - MongoDB Atlas: allow Vercel egress (or `0.0.0.0/0` as appropriate) and use a
   dedicated least-privilege database user.
 

@@ -15,6 +15,7 @@ export interface UserDocument {
   sellerStatus: SellerStatus;
   isBanned: boolean;
   isVerified: boolean;
+  credentialsRevokedAt?: Date;
   email?: string;
   name?: string;
   profileImage?: string | null;
@@ -30,6 +31,7 @@ const userSchema = new Schema<UserDocument>(
     sellerStatus: { type: String, enum: SELLER_STATUSES, default: 'NOT_APPLIED', index: true },
     isBanned: { type: Boolean, default: false, index: true },
     isVerified: { type: Boolean, default: false },
+    credentialsRevokedAt: { type: Date },
     profileImage: { type: String, default: null, trim: true, maxlength: 2048 },
     phone: { type: String, default: null, trim: true, maxlength: 30 },
     address: { type: String, default: null, trim: true, maxlength: 300 },

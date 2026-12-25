@@ -29,6 +29,7 @@ export function SignUpView() {
   const [profileImage, setProfileImage] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [adminEnrollmentCode, setAdminEnrollmentCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +70,7 @@ export function SignUpView() {
         password,
         name: name.trim(),
         intendedRole: role === 'seller' ? 'SELLER' : 'BUYER',
+        ...(adminEnrollmentCode ? { adminEnrollmentCode } : {}),
       };
       const result = await authClient.signUp.email(payload);
       if (result.error) {
@@ -258,6 +260,14 @@ export function SignUpView() {
                 </div>
               </Field>
             </div>
+
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">Have an administrator invitation?</summary>
+              <Field label="Administrator invitation code" htmlFor="signup-admin-code" className="mt-3">
+                <Input id="signup-admin-code" type="password" autoComplete="off"
+                  value={adminEnrollmentCode} onChange={(event) => setAdminEnrollmentCode(event.target.value)} />
+              </Field>
+            </details>
 
             <Button type="submit" loading={loading} className="w-full" size="lg">
               {role === 'seller' ? 'Create seller account' : 'Create buyer account'}

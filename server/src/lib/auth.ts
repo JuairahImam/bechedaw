@@ -3,6 +3,7 @@ import { APIError, betterAuth } from 'better-auth';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { jwt } from 'better-auth/plugins';
 import mongoose from 'mongoose';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { env } from '../config/env.js';
 import { SellerApplicationModel } from '../models/seller-application.model.js';
@@ -87,6 +88,12 @@ export const createAuth = () => {
           input: true,
           returned: false,
         },
+        adminEnrollmentCode: {
+          type: 'string',
+          required: false,
+          input: true,
+          returned: false,
+        },
         profileImage: {
           type: 'string',
           required: false,
@@ -128,14 +135,28 @@ export const createAuth = () => {
       user: {
         create: {
           before: async (data) => {
-            const isBootstrapAdmin =
-              typeof data.email === 'string' &&
-              env.bootstrapAdminEmails.includes(data.email.toLowerCase());
+            const { adminEnrollmentCode, ...userData } = data;
+            const email = typeof data.email === 'string' ? data.email.toLowerCase() : '';
+            const invitationHash = env.adminEnrollmentInvitations[email] ??
+              (email && email === env.adminEnrollmentEmail ? env.adminEnrollmentTokenHash : undefined);
+            const isEnrollment = invitationHash !== undefined;
+            if (isEnrollment) {
+              const expected = invitationHash;
+              const actual = createHash('sha256').update(
+                typeof adminEnrollmentCode === 'string' ? adminEnrollmentCode : '',
+              ).digest('hex');
+              if (typeof adminEnrollmentCode !== 'string' || adminEnrollmentCode.length < 32 ||
+                !/^[a-f0-9]{64}$/i.test(expected) ||
+                !timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(actual, 'hex'))) {
+                throw new APIError('FORBIDDEN', { message: 'A valid administrator invitation code is required.' });
+              }
+            }
+            const isBootstrapAdmin = isEnrollment;
             const isSellerSignup = !isBootstrapAdmin && data.intendedRole === 'SELLER';
 
             return {
               data: {
-                ...data,
+                ...userData,
                 role: isBootstrapAdmin ? 'ADMIN' : isSellerSignup ? 'SELLER' : 'USER',
                 sellerStatus: isSellerSignup ? 'PENDING' : 'NOT_APPLIED',
                 isBanned: false,
@@ -147,7 +168,8 @@ export const createAuth = () => {
             // Never persist the transient sign-up intent.
             await UserModel.updateOne({ _id: user.id }, { $unset: { intendedRole: '' } });
 
-            if (env.bootstrapAdminEmails.includes(user.email.toLowerCase())) return;
+            if (user.role === 'ADMIN' || user.email.toLowerCase() === env.adminEnrollmentEmail ||
+              Object.hasOwn(env.adminEnrollmentInvitations, user.email.toLowerCase())) return;
 
             // A seller registration creates a pending application so the
             // existing admin approval workflow handles it end-to-end.
@@ -163,6 +185,7 @@ export const createAuth = () => {
       minPasswordLength: 6,
       maxPasswordLength: 128,
       requireEmailVerification: false,
+      revokeSessionsOnPasswordReset: true,
       password: {
         hash: async (password) => {
           assertPasswordPolicy(password);

@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { extractBearerToken, verifyAccessToken } from '../lib/jwt.js';
 import { getUserById } from '../services/user.service.js';
+import { UserModel } from '../models/user.model.js';
 import { toAuthenticatedUser } from '../services/auth.service.js';
 import type { Role } from '../types/domain.js';
 
@@ -34,6 +35,12 @@ export const authenticateJWT = async (
       return;
     }
 
+    const account = await UserModel.findById(identity.id).select('credentialsRevokedAt').lean();
+    if (!account || (account.credentialsRevokedAt &&
+      (typeof payload.iat !== 'number' || payload.iat <= Math.floor(account.credentialsRevokedAt.getTime() / 1000)))) {
+      deny(res, 401, 'TOKEN_REVOKED', 'Please sign in again');
+      return;
+    }
     req.currentUser = await getUserById(identity.id);
     next();
   } catch {

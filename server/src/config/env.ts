@@ -6,6 +6,22 @@ const parseOrigins = (value: string): string[] =>
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
+const parseAdminInvitations = (value: string): Record<string, string> => {
+  if (!value) return {};
+  const parsed: unknown = JSON.parse(value);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('ADMIN_ENROLLMENT_INVITATIONS must be an object.');
+  }
+  const invitations: Record<string, string> = {};
+  for (const [email, hash] of Object.entries(parsed)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || typeof hash !== 'string' || !/^[a-f0-9]{64}$/i.test(hash)) {
+      throw new Error('Invalid administrator invitation configuration.');
+    }
+    invitations[email.toLowerCase()] = hash;
+  }
+  return invitations;
+};
+
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 
 /**
@@ -24,9 +40,9 @@ export const env = {
   trustedOrigins: parseOrigins(
     process.env.TRUSTED_ORIGINS ?? process.env.CLIENT_URL ?? 'http://localhost:3000',
   ),
-  bootstrapAdminEmails: parseOrigins(process.env.BOOTSTRAP_ADMIN_EMAILS ?? '').map((email) =>
-    email.toLowerCase(),
-  ),
+  adminEnrollmentEmail: (process.env.ADMIN_ENROLLMENT_EMAIL ?? '').trim().toLowerCase(),
+  adminEnrollmentTokenHash: process.env.ADMIN_ENROLLMENT_TOKEN_HASH ?? '',
+  adminEnrollmentInvitations: parseAdminInvitations(process.env.ADMIN_ENROLLMENT_INVITATIONS ?? ''),
   stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? '',
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
   sslcommerzStoreId: process.env.SSLCOMMERZ_STORE_ID ?? '',
@@ -103,10 +119,6 @@ export function validateEnv(): void {
     throw new Error('TRUSTED_ORIGINS must contain at least one valid http(s) URL.');
   }
 
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (env.bootstrapAdminEmails.some((email) => !emailPattern.test(email))) {
-    throw new Error('BOOTSTRAP_ADMIN_EMAILS contains an invalid email address.');
-  }
 
   if (!VALID_UPLOAD_PROVIDERS.has(env.uploadProvider)) {
     throw new Error('UPLOAD_PROVIDER must be one of: auto, cloudinary, imgbb.');

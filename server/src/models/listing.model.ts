@@ -29,6 +29,7 @@ export interface ListingDocument {
   moderationNote?: string;
   isAvailable: boolean;
   isFeatured: boolean;
+  featureRequestedAt?: Date;
   /** Reserved units remaining; legacy listings without this field are treated as 1. */
   stockQuantity: number;
   viewCount: number;
@@ -71,6 +72,7 @@ const listingSchema = new Schema<ListingDocument>(
     moderationNote: { type: String, trim: true, maxlength: 500 },
     isAvailable: { type: Boolean, default: true },
     isFeatured: { type: Boolean, default: false, index: true },
+    featureRequestedAt: { type: Date },
     stockQuantity: {
       type: Number,
       default: 1,

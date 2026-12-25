@@ -20,6 +20,7 @@ export const createListingRouter = (): Router => {
   router.get('/my/:id', ...sellerGuard, listingController.getMyListing);
 
   router.post('/', ...sellerGuard, listingController.createListing);
+  router.post('/:id/feature-request', ...sellerGuard, listingController.requestListingFeature);
   router.patch('/:id', ...sellerGuard, listingController.updateMyListing);
   router.delete('/:id', ...sellerGuard, listingController.archiveMyListing);
 

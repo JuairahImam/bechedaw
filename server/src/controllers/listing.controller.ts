@@ -64,3 +64,8 @@ export const getPublicListing = asyncHandler(async (req: Request, res: Response)
 
   res.status(200).json({ success: true, data: { listing } });
 });
+
+export const requestListingFeature = asyncHandler(async (req: Request, res: Response) => {
+  const listing = await listingService.requestListingFeature(parseObjectId(req.params.id), currentUserId(req));
+  res.status(200).json({ success: true, data: { listing } });
+});

@@ -41,6 +41,7 @@ export interface ListingViewDoc {
   status: ListingStatus;
   isAvailable: boolean;
   isFeatured?: boolean;
+  featureRequestedAt?: Date;
   stockQuantity?: number;
   viewCount: number;
   createdAt: Date;
@@ -86,6 +87,7 @@ const toView = (doc: ListingViewDoc, includeModeration: boolean) => ({
   updatedAt: doc.updatedAt,
   ...(includeModeration
     ? {
+        ...(doc.featureRequestedAt ? { featureRequestedAt: doc.featureRequestedAt } : {}),
         ...(doc.rejectionReason ? { rejectionReason: doc.rejectionReason } : {}),
         ...(doc.moderatedBy ? { moderatedBy: refView(doc.moderatedBy) } : {}),
         ...(doc.moderatedAt ? { moderatedAt: doc.moderatedAt } : {}),
@@ -564,7 +566,7 @@ export const setListingFeatured = async (id: string, adminId: string, isFeatured
 
     const updated = await ListingModel.findByIdAndUpdate(
       id,
-      { $set: { isFeatured } },
+      { $set: { isFeatured }, $unset: { featureRequestedAt: 1 } },
       { returnDocument: 'after', session },
     )
       .populate('seller', 'name')
@@ -629,3 +631,14 @@ export const adminRemoveListing = async (id: string, adminId: string, reason?: s
 
     return toView(updated as unknown as ListingViewDoc, true);
   });
+
+export const requestListingFeature = async (id: string, sellerId: string) => {
+  const listing = await ListingModel.findOneAndUpdate(
+    { _id: id, seller: sellerId, status: 'APPROVED', isAvailable: true,
+      isFeatured: { $ne: true }, featureRequestedAt: { $exists: false } },
+    { $set: { featureRequestedAt: new Date() } },
+    { returnDocument: 'after' },
+  ).populate('seller', 'name').populate('category', 'name slug').lean().exec();
+  if (!listing) throw conflict('Only your available, approved, unfeatured listings can be requested once', 'FEATURE_REQUEST_UNAVAILABLE');
+  return toView(listing as unknown as ListingViewDoc, true);
+};

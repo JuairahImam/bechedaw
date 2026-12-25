@@ -21,3 +21,9 @@ export const getMyApplication = asyncHandler(async (req: Request, res: Response)
 export const getSellerStatus = asyncHandler(async (req: Request, res: Response) => {
   res.status(200).json({ success: true, data: { user: req.currentUser } });
 });
+
+export const updateMyApplication = asyncHandler(async (req: Request, res: Response) => {
+  const body = parseOrThrow(sellerApplySchema, req.body ?? {});
+  const application = await sellerService.updatePendingApplication(currentUserId(req), body);
+  res.status(200).json({ success: true, data: { application } });
+});

@@ -1,3 +1,4 @@
+import { validatePrivateReference } from './private-document.service.js';
 import type { ClientSession } from 'mongoose';
 
 import { conflict, forbidden, notFound } from '../lib/http-error.js';
@@ -107,6 +108,7 @@ export const applyForSeller = async (
       throw conflict('A pending application already exists', 'DUPLICATE_APPLICATION');
     }
 
+    await validatePrivateReference(input.nidOrDocument, userId);
     const created = await SellerApplicationModel.create(
       [{ userId, status: 'PENDING', ...input }],
       { session },
@@ -394,3 +396,12 @@ export const restoreSeller = async (id: string, adminId: string): Promise<Applic
 
     return findApplication(application.id, session);
   });
+
+export const updatePendingApplication = async (userId: string, input: SellerApplicationInput) => {
+  await validatePrivateReference(input.nidOrDocument, userId);
+  const application = await SellerApplicationModel.findOneAndUpdate(
+    { userId, status: 'PENDING' }, { $set: input }, { returnDocument: 'after' },
+  ).lean().exec();
+  if (!application) throw conflict('No pending application to update', 'APPLICATION_NOT_PENDING');
+  return toView(application as ApplicationDoc);
+};

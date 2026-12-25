@@ -118,3 +118,12 @@ export const promoteToSeller = asyncHandler(async (req: Request, res: Response) 
   const user = await adminService.promoteToSeller(parseUserId(req.params.id), currentUserId(req));
   res.status(200).json({ success: true, data: { user } });
 });
+
+export const verifyUser = asyncHandler(async (req: Request, res: Response) => {
+  const user = await adminService.setUserVerification(parseUserId(req.params.id), currentUserId(req), true);
+  res.status(200).json({ success: true, data: { user } });
+});
+export const revokeUserVerification = asyncHandler(async (req: Request, res: Response) => {
+  const user = await adminService.setUserVerification(parseUserId(req.params.id), currentUserId(req), false);
+  res.status(200).json({ success: true, data: { user } });
+});

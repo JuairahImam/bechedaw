@@ -220,3 +220,14 @@ export const promoteToSeller = async (userId: string, adminId: string): Promise<
     );
     return updated;
   });
+
+export const setUserVerification = async (userId: string, adminId: string, verified: boolean): Promise<SafeUser> =>
+  withTransaction(async (session) => {
+    if (userId === adminId) throw forbidden('Cannot change your own verification', 'SELF_VERIFICATION');
+    const user = await getUserById(userId, session);
+    if (user.role === 'ADMIN' || user.isBanned && verified) throw forbidden('This account cannot be verified', 'VERIFICATION_DENIED');
+    const updated = await updateUser(userId, { isVerified: verified }, session);
+    await recordAudit({ actorId: adminId, action: verified ? 'USER_VERIFIED' : 'USER_VERIFICATION_REVOKED',
+      targetType: 'user', targetId: userId }, session);
+    return updated;
+  });

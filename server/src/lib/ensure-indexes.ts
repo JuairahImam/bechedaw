@@ -3,6 +3,7 @@ import { CategoryModel } from '../models/category.model.js';
 import { ListingModel } from '../models/listing.model.js';
 import { NotificationModel } from '../models/notification.model.js';
 import { OrderModel } from '../models/order.model.js';
+import { PrivateDocumentModel } from '../models/private-document.model.js';
 import { PaymentModel } from '../models/payment.model.js';
 import { ReviewModel } from '../models/review.model.js';
 import { SellerApplicationModel } from '../models/seller-application.model.js';
@@ -20,6 +21,7 @@ const MANAGED_MODELS = [
   WishlistModel,
   OrderModel,
   PaymentModel,
+  PrivateDocumentModel,
 ];
 
 const isDuplicateIndexError = (error: unknown): boolean => {

@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 
 import { env } from '../config/env.js';
+import { savePrivateDocument } from './private-document.service.js';
 import { ApiError, badRequest } from '../lib/http-error.js';
 
 export type UploadKind = 'image' | 'document';
-export type UploadProviderName = 'cloudinary' | 'imgbb';
+export type UploadProviderName = 'cloudinary' | 'imgbb' | 'private';
 
 export interface UploadFileInput {
   originalname: string;
@@ -26,7 +27,7 @@ export interface UploadResult {
 const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const DOCUMENT_MIME_TYPES = new Set([...IMAGE_MIME_TYPES, 'application/pdf']);
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
+const DOCUMENT_MAX_BYTES = 3 * 1024 * 1024;
 
 const isCloudinaryConfigured = (): boolean =>
   Boolean(env.cloudinaryCloudName && env.cloudinaryApiKey && env.cloudinaryApiSecret);
@@ -143,6 +144,7 @@ const uploadToImgbb = async (file: UploadFileInput): Promise<{ url: string; publ
 export const uploadFile = async (
   file: UploadFileInput | undefined,
   kind: UploadKind,
+  owner?: string,
 ): Promise<UploadResult> => {
   if (!file) {
     throw badRequest('File is required in the multipart field "file"', 'FILE_REQUIRED');
@@ -167,10 +169,14 @@ export const uploadFile = async (
     throw new ApiError(
       413,
       'FILE_TOO_LARGE',
-      `File exceeds the ${kind === 'image' ? '5 MB image' : '10 MB document'} limit`,
+      `File exceeds the ${kind === 'image' ? '5 MB image' : '3 MB document'} limit`,
     );
   }
 
+  if (kind === 'document') {
+    if (!owner) throw badRequest('Document owner required');
+    return savePrivateDocument(file, owner);
+  }
   const provider = resolveProvider();
   if (provider === 'imgbb' && !IMAGE_MIME_TYPES.has(mimeType)) {
     throw badRequest(

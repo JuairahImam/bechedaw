@@ -9,6 +9,7 @@ import { withTransaction } from '../lib/transaction.js';
 import { ListingModel } from '../models/listing.model.js';
 import { OrderModel } from '../models/order.model.js';
 import { PaymentModel, type PaymentDocument, type SafeProviderResponse } from '../models/payment.model.js';
+import { UserModel } from '../models/user.model.js';
 import type { PaymentProvider, PaymentStatus, Role } from '../types/domain.js';
 import type { adminPaymentQuerySchema, paymentQuerySchema } from '../validation/payment.schemas.js';
 import { recordAudit } from './audit.service.js';
@@ -836,10 +837,36 @@ export const listAdminTransactions = async (query: AdminPaymentQuery) => {
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
   if (query.provider) filter.provider = query.provider;
+  if (query.from || query.to) {
+    const createdAt: Record<string, Date> = {};
+    if (query.from) createdAt.$gte = new Date(query.from);
+    if (query.to) createdAt.$lte = new Date(query.to);
+    filter.createdAt = createdAt;
+  }
   if (query.search) {
     const escaped = query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(escaped, 'i');
-    filter.$or = [{ transactionId: pattern }, { providerTransactionId: pattern }];
+    const [matchingUsers, matchingOrders] = await Promise.all([
+      UserModel.find({
+        $or: [{ name: pattern }, { email: pattern }, { businessName: pattern }],
+      })
+        .select('_id')
+        .lean()
+        .exec(),
+      OrderModel.find({ orderNumber: pattern }).select('_id').lean().exec(),
+    ]);
+
+    const userIds = matchingUsers.map((user) => new Types.ObjectId(String(user._id)));
+    const orderIds = matchingOrders.map((order) => new Types.ObjectId(String(order._id)));
+
+    filter.$or = [
+      { transactionId: pattern },
+      { providerTransactionId: pattern },
+      ...(userIds.length > 0
+        ? [{ buyer: { $in: userIds } }, { seller: { $in: userIds } }]
+        : []),
+      ...(orderIds.length > 0 ? [{ order: { $in: orderIds } }] : []),
+    ];
   }
   return listPaymentsForFilter(filter, query);
 };

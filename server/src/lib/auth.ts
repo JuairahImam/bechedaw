@@ -79,7 +79,7 @@ export const createAuth = () => {
           returned: true,
         },
         // Transient sign-up intent: BUYER -> USER/NOT_APPLIED,
-        // SELLER -> USER/PENDING (approval still required).
+        // SELLER -> SELLER/PENDING (selling still requires admin approval).
         intendedRole: {
           type: ['BUYER', 'SELLER'],
           required: false,
@@ -131,16 +131,13 @@ export const createAuth = () => {
             const isBootstrapAdmin =
               typeof data.email === 'string' &&
               env.bootstrapAdminEmails.includes(data.email.toLowerCase());
+            const isSellerSignup = !isBootstrapAdmin && data.intendedRole === 'SELLER';
 
             return {
               data: {
                 ...data,
-                role: isBootstrapAdmin ? 'ADMIN' : 'USER',
-                sellerStatus: isBootstrapAdmin
-                  ? 'NOT_APPLIED'
-                  : data.intendedRole === 'SELLER'
-                    ? 'PENDING'
-                    : 'NOT_APPLIED',
+                role: isBootstrapAdmin ? 'ADMIN' : isSellerSignup ? 'SELLER' : 'USER',
+                sellerStatus: isSellerSignup ? 'PENDING' : 'NOT_APPLIED',
                 isBanned: false,
                 isVerified: false,
               },

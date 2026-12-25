@@ -88,6 +88,13 @@ check "2c recommended count 1" 1 "$(jq -r '.data.recommendedListings | length' "
 check "2d recommended id matches L1" "$L1" "$(jq -r '.data.recommendedListings[0].id' "$TMP/c1")"
 check "2e no moderation fields leaked" null "$(jq -r '.data.recommendedListings[0].moderatedBy // null' "$TMP/c1")"
 
+# 3. Deterministic FAQ fallback (GEMINI_API_KEY is unset)
+check "3a seller FAQ answered" 200 "$(req "$TMP/c2" -X POST -H 'Content-Type: application/json' -d '{"message":"How do I become a seller on Bechedaw?"}' http://localhost:4000/api/v1/assistant/chat)"
+check "3b seller FAQ mentions admin approval" true "$(jq -r '(.data.reply | test("admin";"i")) and (.data.mode == "catalog_fallback")' "$TMP/c2")"
+check "3c seller FAQ has no listing recommendations" 0 "$(jq -r '.data.recommendedListings | length' "$TMP/c2")"
+check "3d payment FAQ mentions both gateways" true "$(req "$TMP/c3" -X POST -H 'Content-Type: application/json' -d '{"message":"What payment methods are supported?"}' http://localhost:4000/api/v1/assistant/chat >/dev/null; jq -r '((.data.reply | test("Stripe";"i")) and (.data.reply | test("SSLCommerz";"i")))' "$TMP/c3")"
+check "3e delivery FAQ mentions BDT fees" true "$(req "$TMP/c4" -X POST -H 'Content-Type: application/json' -d '{"message":"What is the delivery fee?"}' http://localhost:4000/api/v1/assistant/chat >/dev/null; jq -r '((.data.reply | test("60")) and (.data.reply | test("120")))' "$TMP/c4")"
+
 kill "$SERVERPID" 2>/dev/null; wait "$SERVERPID" 2>/dev/null
 kill "$MONGOPID" 2>/dev/null
 echo "======================================"

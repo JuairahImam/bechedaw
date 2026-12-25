@@ -44,10 +44,13 @@ export const verifyStripeSession = asyncHandler(async (req: Request, res: Respon
 
 export const sslcommerzCallback = asyncHandler(async (req: Request, res: Response) => {
   const outcome = typeof req.query.outcome === 'string' ? req.query.outcome : 'ipn';
-  const result = await paymentService.handleSslcommerzCallback(
-    outcome,
-    (req.body ?? {}) as Record<string, unknown>,
-  );
+  // SSLCommerz IPN delivers form fields in the POST body, while the browser
+  // success/fail/cancel redirects send tran_id/val_id in the query string.
+  const payload = {
+    ...(req.query as Record<string, unknown>),
+    ...(req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {}),
+  };
+  const result = await paymentService.handleSslcommerzCallback(outcome, payload);
 
   if (outcome !== 'ipn' && result.redirectUrl) {
     res.redirect(303, result.redirectUrl);

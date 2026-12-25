@@ -1,6 +1,7 @@
 import type { ClientSession } from 'mongoose';
 
 import { notFound } from '../lib/http-error.js';
+import { paginationMeta } from '../lib/pagination.js';
 import { UserModel, type UserDocument } from '../models/user.model.js';
 import type { Role, SafeProfile, SafeUser, SellerStatus } from '../types/domain.js';
 
@@ -103,15 +104,38 @@ export const updateProfile = async (
   return getProfileById(id);
 };
 
-export const listUsers = async (filter: { search?: string; role?: Role } = {}): Promise<SafeUser[]> => {
+export interface UserListFilter {
+  search?: string;
+  role?: Role;
+  sellerStatus?: SellerStatus;
+  page?: number;
+  limit?: number;
+}
+
+export const listUsers = async (filter: UserListFilter = {}) => {
+  const page = filter.page ?? 1;
+  const limit = filter.limit ?? 20;
   const query: Record<string, unknown> = {};
   if (filter.role) query.role = filter.role;
+  if (filter.sellerStatus) query.sellerStatus = filter.sellerStatus;
   if (filter.search) {
     const escaped = filter.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pattern = new RegExp(escaped, 'i');
-    query.$or = [{ name: pattern }, { email: pattern }];
+    query.$or = [{ name: pattern }, { email: pattern }, { businessName: pattern }];
   }
 
-  const docs = await UserModel.find(query).lean().exec();
-  return docs.map((doc) => toSafeUser(doc as Partial<UserDocument> & { _id: unknown }));
+  const [docs, total] = await Promise.all([
+    UserModel.find(query)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean()
+      .exec(),
+    UserModel.countDocuments(query).exec(),
+  ]);
+
+  return {
+    users: docs.map((doc) => toSafeUser(doc as Partial<UserDocument> & { _id: unknown })),
+    pagination: paginationMeta(page, limit, total),
+  };
 };

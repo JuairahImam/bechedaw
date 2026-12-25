@@ -21,10 +21,12 @@ export const createAdminRouter = (): Router => {
   router.use('/reviews', createAdminReviewRouter());
   router.get('/analytics', analyticsController.getAdminAnalytics);
 
+  router.get('/sellers', adminController.listSellers);
   router.get('/sellers/applications', adminController.listApplications);
   router.get('/sellers/applications/:id', adminController.getApplication);
   router.patch('/sellers/applications/:id/approve', adminController.approveApplication);
   router.patch('/sellers/applications/:id/reject', adminController.rejectApplication);
+  // :id is the seller's userId (historical application ids are still resolved).
   router.patch('/sellers/:id/suspend', adminController.suspendSeller);
   router.patch('/sellers/:id/restore', adminController.restoreSeller);
   router.get('/sellers/:id/overview', adminController.getSellerOverview);

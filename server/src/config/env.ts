@@ -34,9 +34,15 @@ export const env = {
   sslcommerzIsLive: process.env.SSLCOMMERZ_IS_LIVE === 'true',
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
   geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+  uploadProvider: process.env.UPLOAD_PROVIDER?.trim() || 'auto',
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME ?? '',
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? '',
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? '',
+  imgbbApiKey: process.env.IMGBB_API_KEY ?? '',
 } as const;
 
 const VALID_NODE_ENVS = new Set(['development', 'test', 'production', 'staging']);
+const VALID_UPLOAD_PROVIDERS = new Set(['auto', 'cloudinary', 'imgbb']);
 const MONGODB_URI_PATTERN = /^mongodb(?:\+srv)?:\/\/\S+$/;
 const DB_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 const MIN_SECRET_LENGTH = 32;
@@ -100,5 +106,9 @@ export function validateEnv(): void {
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   if (env.bootstrapAdminEmails.some((email) => !emailPattern.test(email))) {
     throw new Error('BOOTSTRAP_ADMIN_EMAILS contains an invalid email address.');
+  }
+
+  if (!VALID_UPLOAD_PROVIDERS.has(env.uploadProvider)) {
+    throw new Error('UPLOAD_PROVIDER must be one of: auto, cloudinary, imgbb.');
   }
 }

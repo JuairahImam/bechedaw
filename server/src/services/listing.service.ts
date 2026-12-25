@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import type { z } from 'zod';
 
 import { badRequest, conflict, forbidden, notFound } from '../lib/http-error.js';
+import { paginationMeta } from '../lib/pagination.js';
 import { withTransaction, type OptionalSession } from '../lib/transaction.js';
 import { CategoryModel } from '../models/category.model.js';
 import { ListingModel } from '../models/listing.model.js';
@@ -12,6 +13,7 @@ import {
   createListingSchema,
   paginationSchema,
   updateListingSchema,
+  type ModerationQuery,
   type SearchQuery,
 } from '../validation/listing.schemas.js';
 import { recordAudit } from './audit.service.js';
@@ -294,14 +296,7 @@ const resolveCategoryFilter = async (value: string | undefined): Promise<Types.O
   return new Types.ObjectId(String(category._id));
 };
 
-export const paginationMeta = (page: number, limit: number, total: number) => ({
-  page,
-  limit,
-  total,
-  totalPages: Math.ceil(total / limit),
-  hasNextPage: page * limit < total,
-  hasPreviousPage: page > 1,
-});
+export { paginationMeta };
 
 const searchPaginationOf = (query: SearchQuery, total: number) =>
   paginationMeta(query.page, query.limit, total);
@@ -414,21 +409,43 @@ export const getPublicListing = async (id: string) => {
   return toView(doc as unknown as ListingViewDoc, false);
 };
 
-export const listForModeration = async (pagination: Pagination, status?: ListingStatus) => {
-  const filter = status ? { status } : {};
-  const docs = await ListingModel.find(filter)
-    .populate('seller', 'name')
-    .populate('category', 'name slug')
-    .sort({ createdAt: -1 })
-    .skip((pagination.page - 1) * pagination.limit)
-    .limit(pagination.limit)
-    .lean()
-    .exec();
-  const total = await ListingModel.countDocuments(filter).exec();
+const MODERATION_SORTS: Record<ModerationQuery['sort'], Record<string, 1 | -1>> = {
+  newest: { createdAt: -1, _id: -1 },
+  oldest: { createdAt: 1, _id: 1 },
+  price_asc: { price: 1, _id: 1 },
+  price_desc: { price: -1, _id: -1 },
+  popular: { viewCount: -1, _id: -1 },
+};
+
+export const listForModeration = async (query: ModerationQuery) => {
+  const filter: Record<string, unknown> = {};
+  if (query.status) filter.status = query.status;
+  if (query.condition) filter.condition = query.condition;
+  if (query.seller) filter.seller = new Types.ObjectId(query.seller);
+  if (query.category) {
+    const category = await resolveCategoryFilter(query.category);
+    if (category) filter.category = category;
+  }
+  if (query.search) {
+    const pattern = new RegExp(escapeRegex(query.search), 'i');
+    filter.$or = [{ title: pattern }, { description: pattern }];
+  }
+
+  const [docs, total] = await Promise.all([
+    ListingModel.find(filter)
+      .populate('seller', 'name')
+      .populate('category', 'name slug')
+      .sort(MODERATION_SORTS[query.sort])
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .lean()
+      .exec(),
+    ListingModel.countDocuments(filter).exec(),
+  ]);
 
   return {
     items: docs.map((doc) => toView(doc as unknown as ListingViewDoc, true)),
-    pagination: paginationOf(pagination, total),
+    pagination: paginationMeta(query.page, query.limit, total),
   };
 };
 

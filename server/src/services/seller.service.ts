@@ -1,11 +1,13 @@
 import type { ClientSession } from 'mongoose';
 
 import { conflict, forbidden, notFound } from '../lib/http-error.js';
+import { paginationMeta } from '../lib/pagination.js';
 import { withTransaction } from '../lib/transaction.js';
 import {
   SellerApplicationModel,
   type SellerApplicationDocument,
 } from '../models/seller-application.model.js';
+import { UserModel } from '../models/user.model.js';
 import type { SellerStatus } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
 import { createNotification } from './notification.service.js';
@@ -109,7 +111,9 @@ export const applyForSeller = async (
       [{ userId, status: 'PENDING', ...input }],
       { session },
     );
-    await updateUser(userId, { sellerStatus: 'PENDING' }, session);
+    const patch: UserPatch = { sellerStatus: 'PENDING' };
+    if (user.role === 'USER') patch.role = 'SELLER';
+    await updateUser(userId, patch, session);
 
     return toView(created[0] as ApplicationDoc);
   });
@@ -119,12 +123,49 @@ export const getMyApplication = async (userId: string): Promise<ApplicationView 
   return doc ? toView(doc as ApplicationDoc) : null;
 };
 
-export const listApplicationsForAdmin = async (
-  status?: SellerStatus,
-): Promise<AdminApplicationView[]> => {
-  const filter = status ? { status } : {};
-  const docs = await SellerApplicationModel.find(filter).sort({ createdAt: -1 }).lean().exec();
-  return docs.map((doc) => toAdminView(doc as ApplicationDoc));
+export interface AdminApplicationListOptions {
+  status?: SellerStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const listApplicationsForAdmin = async (options: AdminApplicationListOptions = {}) => {
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 20;
+  const filter: Record<string, unknown> = {};
+  if (options.status) filter.status = options.status;
+
+  if (options.search) {
+    const pattern = new RegExp(escapeRegex(options.search), 'i');
+    const matchingUsers = await UserModel.find({ $or: [{ name: pattern }, { email: pattern }] })
+      .select('_id')
+      .lean()
+      .exec();
+    const userIds = matchingUsers.map((user) => String(user._id));
+    filter.$or = [
+      { userId: { $in: userIds } },
+      { businessName: pattern },
+      { statement: pattern },
+    ];
+  }
+
+  const [docs, total] = await Promise.all([
+    SellerApplicationModel.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean()
+      .exec(),
+    SellerApplicationModel.countDocuments(filter).exec(),
+  ]);
+
+  return {
+    applications: docs.map((doc) => toAdminView(doc as ApplicationDoc)),
+    pagination: paginationMeta(page, limit, total),
+  };
 };
 
 export const getApplicationForAdmin = async (id: string): Promise<AdminApplicationView> =>
@@ -226,13 +267,57 @@ export const rejectApplication = async (
     return findApplication(id, session);
   });
 
+/**
+ * Admin seller routes accept the seller's userId. The historical application
+ * `_id` is still resolved for backwards compatibility.
+ */
+const resolveApplicationForSellerAction = async (
+  id: string,
+  preferredStatus: SellerStatus,
+  session?: ClientSession,
+): Promise<ApplicationView> => {
+  const byApplicationId = await SellerApplicationModel.findOne(
+    { _id: id },
+    null,
+    { session },
+  )
+    .lean()
+    .exec();
+  if (byApplicationId) return toView(byApplicationId as ApplicationDoc);
+
+  const byUserId = await SellerApplicationModel.findOne(
+    { userId: id },
+    null,
+    { session },
+  )
+    .sort({ createdAt: -1 })
+    .lean()
+    .exec();
+
+  if (!byUserId) throw notFound('Seller application not found');
+
+  if (byUserId.status !== preferredStatus) {
+    const preferred = await SellerApplicationModel.findOne(
+      { userId: id, status: preferredStatus },
+      null,
+      { session },
+    )
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+    if (preferred) return toView(preferred as ApplicationDoc);
+  }
+
+  return toView(byUserId as ApplicationDoc);
+};
+
 export const suspendSeller = async (
   id: string,
   adminId: string,
   note?: string,
 ): Promise<ApplicationView> =>
   withTransaction(async (session) => {
-    const application = await findApplication(id, session);
+    const application = await resolveApplicationForSellerAction(id, 'APPROVED', session);
 
     if (application.status !== 'APPROVED') {
       throw conflict('Only approved sellers can be suspended', 'INVALID_TRANSITION');
@@ -242,7 +327,7 @@ export const suspendSeller = async (
     }
 
     await SellerApplicationModel.updateOne(
-      { _id: id },
+      { _id: application.id },
       { $set: { status: 'SUSPENDED', suspendedAt: new Date(), suspendedBy: adminId } },
       { session },
     );
@@ -252,7 +337,7 @@ export const suspendSeller = async (
         actorId: adminId,
         action: 'SELLER_SUSPENDED',
         targetType: 'seller_application',
-        targetId: id,
+        targetId: application.id,
         note,
       },
       session,
@@ -270,19 +355,19 @@ export const suspendSeller = async (
       session,
     );
 
-    return findApplication(id, session);
+    return findApplication(application.id, session);
   });
 
 export const restoreSeller = async (id: string, adminId: string): Promise<ApplicationView> =>
   withTransaction(async (session) => {
-    const application = await findApplication(id, session);
+    const application = await resolveApplicationForSellerAction(id, 'SUSPENDED', session);
 
     if (application.status !== 'SUSPENDED') {
       throw conflict('Only suspended sellers can be restored', 'INVALID_TRANSITION');
     }
 
     await SellerApplicationModel.updateOne(
-      { _id: id },
+      { _id: application.id },
       { $set: { status: 'APPROVED', restoredAt: new Date(), restoredBy: adminId } },
       { session },
     );
@@ -292,7 +377,7 @@ export const restoreSeller = async (id: string, adminId: string): Promise<Applic
         actorId: adminId,
         action: 'SELLER_RESTORED',
         targetType: 'seller_application',
-        targetId: id,
+        targetId: application.id,
       },
       session,
     );
@@ -307,5 +392,5 @@ export const restoreSeller = async (id: string, adminId: string): Promise<Applic
       session,
     );
 
-    return findApplication(id, session);
+    return findApplication(application.id, session);
   });

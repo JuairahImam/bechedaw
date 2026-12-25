@@ -4,23 +4,37 @@ import { asyncHandler } from '../lib/async-handler.js';
 import { currentUserId } from '../lib/current-user.js';
 import * as adminService from '../services/admin.service.js';
 import * as sellerService from '../services/seller.service.js';
-import { ROLES, SELLER_STATUSES, type Role, type SellerStatus } from '../types/domain.js';
 import {
-  banSchema,
-  decisionSchema,
+  parseAdminApplicationsQuery,
+  parseAdminSellerQuery,
+  parseAdminUsersQuery,
   parseObjectId,
   parseOrThrow,
   parseUserId,
+  decisionSchema,
+  banSchema,
 } from '../validation/schemas.js';
 
 export const listApplications = asyncHandler(async (req: Request, res: Response) => {
-  const rawStatus = typeof req.query.status === 'string' ? req.query.status.toUpperCase() : undefined;
-  const status =
-    rawStatus && (SELLER_STATUSES as readonly string[]).includes(rawStatus)
-      ? (rawStatus as SellerStatus)
-      : undefined;
-  const applications = await sellerService.listApplicationsForAdmin(status);
-  res.status(200).json({ success: true, data: { applications } });
+  const query = parseAdminApplicationsQuery(req.query);
+  const result = await sellerService.listApplicationsForAdmin({
+    status: query.status,
+    search: query.search,
+    page: query.page,
+    limit: query.limit,
+  });
+  res.status(200).json({ success: true, data: result });
+});
+
+export const listSellers = asyncHandler(async (req: Request, res: Response) => {
+  const query = parseAdminSellerQuery(req.query);
+  const result = await adminService.listManagedSellers({
+    status: query.status,
+    search: query.search,
+    page: query.page,
+    limit: query.limit,
+  });
+  res.status(200).json({ success: true, data: result });
 });
 
 export const getApplication = asyncHandler(async (req: Request, res: Response) => {
@@ -48,7 +62,7 @@ export const rejectApplication = decide('reject');
 export const suspendSeller = asyncHandler(async (req: Request, res: Response) => {
   const note = parseOrThrow(decisionSchema, req.body ?? {}).note;
   const application = await sellerService.suspendSeller(
-    parseObjectId(req.params.id),
+    parseUserId(req.params.id),
     currentUserId(req),
     note,
   );
@@ -57,22 +71,22 @@ export const suspendSeller = asyncHandler(async (req: Request, res: Response) =>
 
 export const restoreSeller = asyncHandler(async (req: Request, res: Response) => {
   const application = await sellerService.restoreSeller(
-    parseObjectId(req.params.id),
+    parseUserId(req.params.id),
     currentUserId(req),
   );
   res.status(200).json({ success: true, data: { application } });
 });
 
 export const listUsers = asyncHandler(async (req: Request, res: Response) => {
-  const search = typeof req.query.search === 'string' ? req.query.search.trim() : undefined;
-  const rawRole = typeof req.query.role === 'string' ? req.query.role.toUpperCase() : undefined;
-  const role =
-    rawRole && (ROLES as readonly string[]).includes(rawRole) ? (rawRole as Role) : undefined;
-  const users = await adminService.listManagedUsers({
-    ...(search ? { search } : {}),
-    ...(role ? { role } : {}),
+  const query = parseAdminUsersQuery(req.query);
+  const result = await adminService.listManagedUsers({
+    ...(query.search ? { search: query.search } : {}),
+    ...(query.role ? { role: query.role } : {}),
+    ...(query.sellerStatus ? { sellerStatus: query.sellerStatus } : {}),
+    page: query.page,
+    limit: query.limit,
   });
-  res.status(200).json({ success: true, data: { users } });
+  res.status(200).json({ success: true, data: result });
 });
 
 export const getUser = asyncHandler(async (req: Request, res: Response) => {

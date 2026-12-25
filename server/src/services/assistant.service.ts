@@ -188,6 +188,65 @@ const findGroundedCatalogContext = async (message: string) => {
 
 const formatBdt = (paisa: number): string => `BDT ${(paisa / 100).toLocaleString('en-US')}`;
 
+const FAQ_RULES: Array<{ pattern: RegExp; reply: string }> = [
+  {
+    pattern:
+      /\b(become a (verified )?seller|start selling|seller (account|application|registration|approval|status))\b|\bhow (do|can|to) (i )?(sell|become a seller|apply as a seller)\b/i,
+    reply:
+      'To sell on Bechedaw.com, register as a seller (or apply from your profile). Your account starts with sellerStatus PENDING while an admin reviews your application and NID/document. Once approved, you can create listings; every new or edited listing is also checked by an admin before it appears publicly.',
+  },
+  {
+    pattern:
+      /\b(payment (method|methods|option|options|gateway|gateways|work|works|status|receipt)|how (do|can|to) (i )?pay|pay (with|using|via)|stripe|sslcommerz|checkout|do you (accept|take) (bkash|nagad|rocket|card|credit card))\b/i,
+    reply:
+      'Bechedaw.com supports secure online payments through Stripe and SSLCommerz. After checkout the gateway verifies the transaction and your order is marked PAID automatically. You can view payment history and download a receipt from your account.',
+  },
+  {
+    pattern:
+      /\b(delivery (fee|charge|cost|time|option)|shipping (fee|charge|cost)|how (long|much).*(deliver|ship)|how (do|can).*(deliver|ship)|do you (deliver|ship))\b/i,
+    reply:
+      'Delivery is BDT 60 inside Dhaka and BDT 120 anywhere else in Bangladesh. Sellers update orders through CONFIRMED, PROCESSING, SHIPPED and DELIVERED, and you can track the status from your orders dashboard.',
+  },
+  {
+    pattern:
+      /\b(refund|money back|return (policy|item|order)|cancel (my |an |the )?order|order cancellation|how (do|can) (i )?cancel)\b/i,
+    reply:
+      'Paid orders can be refunded by an administrator, which marks the order CANCELLED and REFUNDED and restores the listing stock. To request a refund or cancel an order, contact the seller or an admin with your order number.',
+  },
+  {
+    pattern:
+      /\b(leave a (review|rating)|write a review|review (system|policy)|trust score|how (do|can) (i )?(review|rate))\b/i,
+    reply:
+      'Buyers can leave one verified review per delivered order. Reviews include a 1-5 rating and comment, contribute to the seller trust score, and can be moderated by an admin.',
+  },
+  {
+    pattern: /\b(wishlist|favourites?|favorites?|save (a |the )?listing)\b/i,
+    reply:
+      'Use the wishlist to save listings you are interested in. Open any listing and choose Add to Wishlist, then review or remove saved items from your wishlist page.',
+  },
+  {
+    pattern:
+      /\b(listing (approval|moderation|status)|approve (my |a )?listing|moderation process|why.*(pending|rejected))\b/i,
+    reply:
+      'Every new or edited listing starts as PENDING and is reviewed by an admin. Approved listings become publicly searchable; rejected listings show a reason so the seller can fix and resubmit them.',
+  },
+  {
+    pattern:
+      /\b(sign ?up|register|create (an )?account|log ?in|sign ?in|forgot password|reset password|how (do|can) (i )?(sign up|register|log in))\b/i,
+    reply:
+      'Create an account with your name, email and password, choosing buyer or seller registration. Sellers start as PENDING until an admin approves their application. Signed-in users receive a short-lived JWT used for protected API requests.',
+  },
+  {
+    pattern:
+      /^(hi|hello|hey|salam|assalamu? ?alaikum|good (morning|afternoon|evening))\b[\s!.?]*$/i,
+    reply:
+      'Hello! I am the Bechedaw shopping assistant. Tell me what you are looking for (for example a used phone under BDT 30,000 in Dhaka), or ask me about buying, selling, payments, delivery or reviews.',
+  },
+];
+
+const detectFaqReply = (message: string): string | null =>
+  FAQ_RULES.find((rule) => rule.pattern.test(message.trim()))?.reply ?? null;
+
 const buildFallbackReply = (
   exactMatch: boolean,
   recommendedListings: ReturnType<typeof toPublicListingView>[],
@@ -293,8 +352,10 @@ export const chatWithAssistant = async (input: ChatInput) => {
     context.exactMatch,
   );
 
+  const faqReply = geminiReply ? null : detectFaqReply(input.message);
   const reply =
     geminiReply ??
+    faqReply ??
     buildFallbackReply(
       context.exactMatch,
       context.recommendedListings,
@@ -304,8 +365,8 @@ export const chatWithAssistant = async (input: ChatInput) => {
   return {
     reply,
     mode: geminiReply ? ('gemini' as const) : ('catalog_fallback' as const),
-    exactMatch: context.exactMatch,
-    recommendedListings: context.recommendedListings,
+    exactMatch: faqReply ? false : context.exactMatch,
+    recommendedListings: faqReply ? [] : context.recommendedListings,
     suggestedCategories: context.suggestedCategories,
   };
 };

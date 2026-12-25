@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { badRequest } from '../lib/http-error.js';
+import { ROLES, SELLER_STATUSES } from '../types/domain.js';
 
 export const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ObjectId');
 
@@ -52,3 +53,54 @@ export const parseOrThrow = <T extends z.ZodTypeAny>(schema: T, input: unknown):
 export const parseObjectId = (value: string): string => parseOrThrow(objectIdSchema, value);
 
 export const parseUserId = (value: string): string => parseOrThrow(userIdSchema, value);
+
+const adminPaginationFields = {
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+};
+
+const sellerStatusQuery = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .pipe(z.enum(SELLER_STATUSES));
+
+const roleQuery = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .pipe(z.enum(ROLES));
+
+const searchQuery = z.string().trim().min(1).max(100).optional();
+
+export const adminApplicationsQuerySchema = z
+  .object({
+    ...adminPaginationFields,
+    status: sellerStatusQuery.optional(),
+    search: searchQuery,
+  })
+  .strict();
+
+export const adminSellerQuerySchema = z
+  .object({
+    ...adminPaginationFields,
+    status: sellerStatusQuery.optional(),
+    search: searchQuery,
+  })
+  .strict();
+
+export const adminUsersQuerySchema = z
+  .object({
+    ...adminPaginationFields,
+    role: roleQuery.optional(),
+    sellerStatus: sellerStatusQuery.optional(),
+    search: searchQuery,
+  })
+  .strict();
+
+export const parseAdminApplicationsQuery = (input: unknown) =>
+  parseOrThrow(adminApplicationsQuerySchema, input ?? {});
+export const parseAdminSellerQuery = (input: unknown) =>
+  parseOrThrow(adminSellerQuerySchema, input ?? {});
+export const parseAdminUsersQuery = (input: unknown) =>
+  parseOrThrow(adminUsersQuerySchema, input ?? {});

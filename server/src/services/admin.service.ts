@@ -1,15 +1,84 @@
 import { conflict, forbidden } from '../lib/http-error.js';
+import { paginationMeta } from '../lib/pagination.js';
 import { withTransaction } from '../lib/transaction.js';
 import { ListingModel } from '../models/listing.model.js';
 import { OrderModel } from '../models/order.model.js';
 import { SellerApplicationModel } from '../models/seller-application.model.js';
-import type { Role, SafeUser } from '../types/domain.js';
+import { UserModel, type UserDocument } from '../models/user.model.js';
+import type { SafeUser, SellerStatus } from '../types/domain.js';
 import { recordAudit } from './audit.service.js';
 import { createNotification } from './notification.service.js';
-import { getUserById, listUsers, updateUser } from './user.service.js';
+import { getUserById, listUsers, updateUser, type UserListFilter } from './user.service.js';
 
-export const listManagedUsers = async (filter: { search?: string; role?: Role } = {}): Promise<SafeUser[]> =>
-  listUsers(filter);
+export const listManagedUsers = async (filter: UserListFilter = {}) => listUsers(filter);
+
+export interface AdminSellerQuery {
+  search?: string;
+  status?: SellerStatus;
+  page: number;
+  limit: number;
+}
+
+export const listManagedSellers = async (query: AdminSellerQuery) => {
+  const filter: Record<string, unknown> = {};
+
+  if (query.status) {
+    filter.sellerStatus = query.status;
+  } else {
+    filter.$or = [{ role: 'SELLER' }, { sellerStatus: { $ne: 'NOT_APPLIED' } }];
+  }
+
+  if (query.search) {
+    const escaped = query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(escaped, 'i');
+    const searchOr = [
+      { name: pattern },
+      { email: pattern },
+      { businessName: pattern },
+    ];
+    if (Array.isArray(filter.$or)) {
+      filter.$and = [{ $or: filter.$or }, { $or: searchOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = searchOr;
+    }
+  }
+
+  const [docs, total] = await Promise.all([
+    UserModel.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * query.limit)
+      .limit(query.limit)
+      .lean()
+      .exec(),
+    UserModel.countDocuments(filter).exec(),
+  ]);
+
+  return {
+    sellers: docs.map((raw) => {
+      const doc = raw as Partial<UserDocument> & {
+        _id: unknown;
+        email?: string;
+        name?: string;
+        createdAt?: Date;
+        updatedAt?: Date;
+      };
+      return {
+        id: String(doc._id),
+        email: doc.email ?? '',
+        name: doc.name ?? null,
+        role: doc.role ?? 'USER',
+        sellerStatus: doc.sellerStatus ?? 'NOT_APPLIED',
+        isBanned: doc.isBanned ?? false,
+        isVerified: doc.isVerified ?? false,
+        businessName: doc.businessName ?? null,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+      };
+    }),
+    pagination: paginationMeta(query.page, query.limit, total),
+  };
+};
 
 export const getManagedUser = async (userId: string): Promise<SafeUser> => getUserById(userId);
 

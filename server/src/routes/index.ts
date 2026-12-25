@@ -13,6 +13,7 @@ import { createOrderRouter } from './order.routes.js';
 import { createPaymentRouter } from './payment.routes.js';
 import { createReviewRouter } from './review.routes.js';
 import { createSellerRouter } from './seller.routes.js';
+import { createUploadRouter } from './upload.routes.js';
 import { createWishlistRouter } from './wishlist.routes.js';
 
 /** Single mount point for every route in the application. */
@@ -32,6 +33,7 @@ export const createApiRouter = (): Router => {
   router.use('/api/v1/analytics', createAnalyticsRouter());
   router.use('/api/v1/assistant', createAssistantRouter());
   router.use('/api/v1/notifications', createNotificationRouter());
+  router.use('/api/v1/uploads', createUploadRouter());
   router.use('/api/v1/admin', createAdminRouter());
 
   return router;

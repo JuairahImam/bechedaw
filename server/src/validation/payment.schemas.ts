@@ -28,8 +28,14 @@ export const paymentQuerySchema = z
 export const adminPaymentQuerySchema = paymentQuerySchema
   .extend({
     search: z.string().trim().min(1).max(128).optional(),
+    from: z.string().datetime().optional(),
+    to: z.string().datetime().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) => !value.from || !value.to || new Date(value.from) <= new Date(value.to),
+    { message: 'from must be before or equal to to', path: ['from'] },
+  );
 
 export const refundPaymentSchema = z
   .object({

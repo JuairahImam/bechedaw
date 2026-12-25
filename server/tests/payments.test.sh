@@ -136,6 +136,28 @@ check "4e receipt for paid txn" 200 "$(req "$TMP/rcpt" -H "Authorization: Bearer
 check "4f receipt number" "RCPT-BD-TXN-TEST-001" "$(jq -r '.data.receipt.receiptNumber' "$TMP/rcpt")"
 check "4g other buyer denied receipt" 403 "$(req "$TMP/rcpt_b" -H "Authorization: Bearer $B_TOKEN" "http://localhost:4000/api/v1/payments/$TXN_ID/receipt")"
 
+# 4h-4j. SSLCommerz browser redirect sends tran_id/val_id in the query string
+node -e "
+import('file://$ROOT/dist/config/database.js').then(async (db) => {
+  await db.connectDatabase();
+  const { PaymentModel } = await import('file://$ROOT/dist/models/payment.model.js');
+  await PaymentModel.create({
+    order: '$O1',
+    buyer: '$A_ID',
+    seller: '$SELLER_ID',
+    provider: 'SSLCOMMERZ',
+    transactionId: 'BD-TXN-SSL-001',
+    amount: $AMOUNT,
+    currency: 'BDT',
+    status: 'PENDING',
+  });
+  await db.disconnectDatabase();
+});
+" >/dev/null
+check "4h sslcommerz query-only cancel callback" 200 "$(req "$TMP/ssl_cancel" 'http://localhost:4000/api/v1/payments/sslcommerz/callback?outcome=cancel&tran_id=BD-TXN-SSL-001')"
+check "4i sslcommerz query cancel status" CANCELLED "$(jq -r '.data.status' "$TMP/ssl_cancel")"
+check "4j sslcommerz missing tran_id rejected" 400 "$(req "$TMP/ssl_bad" 'http://localhost:4000/api/v1/payments/sslcommerz/callback?outcome=cancel')"
+
 # 5. Admin transactions & refund
 check "5a admin list transactions" 200 "$(req "$TMP/adm_tx" -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:4000/api/v1/admin/transactions)"
 check "5b buyer denied admin transactions" 403 "$(req "$TMP/buy_tx" -H "Authorization: Bearer $A_TOKEN" http://localhost:4000/api/v1/admin/transactions)"

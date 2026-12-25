@@ -12,8 +12,8 @@ import {
 import { parseObjectId } from '../validation/schemas.js';
 
 export const listListings = asyncHandler(async (req: Request, res: Response) => {
-  const { status, ...pagination } = parseModerationQuery(req.query);
-  const result = await listingService.listForModeration(pagination, status);
+  const query = parseModerationQuery(req.query);
+  const result = await listingService.listForModeration(query);
 
   res.status(200).json({ success: true, data: result });
 });

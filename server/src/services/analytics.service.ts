@@ -132,15 +132,6 @@ export const getSellerAnalytics = async (sellerId: string) => {
                 _id: null,
                 total: { $sum: 1 },
                 totalViews: { $sum: '$viewCount' },
-                sold: {
-                  $sum: {
-                    $cond: [
-                      { $or: [{ $eq: ['$stockQuantity', 0] }, { $eq: ['$isAvailable', false] }] },
-                      1,
-                      0,
-                    ],
-                  },
-                },
               },
             },
           ],
@@ -151,6 +142,12 @@ export const getSellerAnalytics = async (sellerId: string) => {
       { $match: { seller: sellerOid } },
       {
         $facet: {
+          soldListings: [
+            { $match: { paymentStatus: 'PAID' } },
+            { $unwind: '$items' },
+            { $group: { _id: '$items.listing' } },
+            { $count: 'count' },
+          ],
           totals: [
             {
               $group: {
@@ -215,13 +212,14 @@ export const getSellerAnalytics = async (sellerId: string) => {
   ]);
 
   const listingStatusMap = toStatusMap(listingFacet?.byStatus);
-  const listingTotals = listingFacet?.totals?.[0] ?? { total: 0, totalViews: 0, sold: 0 };
+  const listingTotals = listingFacet?.totals?.[0] ?? { total: 0, totalViews: 0 };
   const orderTotals = orderFacet?.totals?.[0] ?? {
     totalOrders: 0,
     totalRevenue: 0,
     paidOrders: 0,
     pendingShipments: 0,
   };
+  const soldListings = (orderFacet?.soldListings?.[0]?.count as number | undefined) ?? 0;
 
   return {
     listings: {
@@ -230,7 +228,7 @@ export const getSellerAnalytics = async (sellerId: string) => {
       pending: listingStatusMap.PENDING ?? 0,
       rejected: listingStatusMap.REJECTED ?? 0,
       archived: listingStatusMap.ARCHIVED ?? 0,
-      sold: listingTotals.sold,
+      sold: soldListings,
       totalViews: listingTotals.totalViews,
       byStatus: listingStatusMap,
     },
@@ -332,15 +330,6 @@ export const getAdminAnalytics = async () => {
                 _id: null,
                 total: { $sum: 1 },
                 featured: { $sum: { $cond: [{ $eq: ['$isFeatured', true] }, 1, 0] } },
-                sold: {
-                  $sum: {
-                    $cond: [
-                      { $or: [{ $eq: ['$stockQuantity', 0] }, { $eq: ['$isAvailable', false] }] },
-                      1,
-                      0,
-                    ],
-                  },
-                },
               },
             },
           ],
@@ -385,6 +374,12 @@ export const getAdminAnalytics = async () => {
     OrderModel.aggregate([
       {
         $facet: {
+          soldListings: [
+            { $match: { paymentStatus: 'PAID' } },
+            { $unwind: '$items' },
+            { $group: { _id: '$items.listing' } },
+            { $count: 'count' },
+          ],
           totals: [
             {
               $group: {
@@ -474,8 +469,9 @@ export const getAdminAnalytics = async () => {
   const sellerStatusMap = toStatusMap(userFacet?.bySellerStatus);
   const appStatusMap = toStatusMap(appFacet?.byStatus);
   const listingStatusMap = toStatusMap(listingFacet?.byStatus);
-  const listingTotals = listingFacet?.totals?.[0] ?? { total: 0, featured: 0, sold: 0 };
+  const listingTotals = listingFacet?.totals?.[0] ?? { total: 0, featured: 0 };
   const orderTotals = orderFacet?.totals?.[0] ?? { totalOrders: 0, totalRevenue: 0 };
+  const soldListings = (orderFacet?.soldListings?.[0]?.count as number | undefined) ?? 0;
 
   const paymentByStatus: Record<string, { count: number; amount: number }> = {};
   for (const row of (paymentFacet as Array<{ _id: string; count: number; amount: number }>) ?? []) {
@@ -504,7 +500,7 @@ export const getAdminAnalytics = async () => {
       pending: listingStatusMap.PENDING ?? 0,
       rejected: listingStatusMap.REJECTED ?? 0,
       archived: listingStatusMap.ARCHIVED ?? 0,
-      sold: listingTotals.sold,
+      sold: soldListings,
       featured: listingTotals.featured,
       byStatus: listingStatusMap,
       popularCategories: listingFacet?.popularCategories ?? [],

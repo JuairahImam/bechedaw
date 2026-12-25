@@ -14,7 +14,9 @@ export const createPaymentRouter = (): Router => {
 
   // Provider callbacks/webhooks (verified cryptographically or via provider validation API).
   router.post('/stripe/webhook', paymentController.stripeWebhook);
+  // SSLCommerz sends IPN via POST and browser result redirects via GET.
   router.post('/sslcommerz/callback', paymentController.sslcommerzCallback);
+  router.get('/sslcommerz/callback', paymentController.sslcommerzCallback);
 
   // Authenticated buyer/seller endpoints.
   router.use(authenticateJWT, rejectBannedUser);

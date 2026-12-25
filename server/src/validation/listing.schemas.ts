@@ -107,9 +107,28 @@ export type SearchQuery = z.infer<typeof searchQuerySchema>;
 
 export const parseSearchQuery = (input: unknown) => parseOrThrow(searchQuerySchema, input ?? {});
 
-export const moderationQuerySchema = paginationSchema.extend({
-  status: z.enum(LISTING_STATUSES).optional(),
-});
+export const moderationQuerySchema = paginationSchema
+  .extend({
+    status: z.enum(LISTING_STATUSES).optional(),
+    search: z.string().trim().min(1).max(100).optional(),
+    category: z
+      .string()
+      .trim()
+      .refine(
+        (value) =>
+          objectIdSchema.safeParse(value).success || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value),
+        { message: 'Invalid category id or slug' },
+      )
+      .optional(),
+    condition: z.enum(LISTING_CONDITIONS).optional(),
+    seller: objectIdSchema.optional(),
+    sort: z
+      .enum(['newest', 'oldest', 'price_asc', 'price_desc', 'popular'])
+      .default('newest'),
+  })
+  .strict();
+
+export type ModerationQuery = z.infer<typeof moderationQuerySchema>;
 
 export const rejectListingSchema = z
   .object({ reason: z.string().trim().min(5).max(500) })

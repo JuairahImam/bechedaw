@@ -56,7 +56,7 @@ check "1e intendedRole not returned" false "$(jq -r '.user | has("intendedRole")
 
 CODE=$(signup '{"name":"Seller Seven","email":"seller07@example.com","password":"TestPass123!","intendedRole":"SELLER"}' "$TMP/su_seller")
 check "2a seller signup" 200 "$CODE"
-check "2b seller starts as USER" USER "$(jq -r '.user.role' "$TMP/su_seller")"
+check "2b seller starts as SELLER" SELLER "$(jq -r '.user.role' "$TMP/su_seller")"
 check "2c seller starts PENDING" PENDING "$(jq -r '.user.sellerStatus' "$TMP/su_seller")"
 
 CODE=$(signup '{"name":"Admin Seven","email":"admin07@example.com","password":"TestPass123!","intendedRole":"BUYER"}' "$TMP/su_admin")
